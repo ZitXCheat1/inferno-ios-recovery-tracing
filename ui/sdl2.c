@@ -26,6 +26,7 @@
 #include "qemu/osdep.h"
 #include "qemu/module.h"
 #include "qemu/cutils.h"
+#include "qemu/error-report.h"
 #include "ui/console.h"
 #include "ui/input.h"
 #include "ui/sdl2.h"
@@ -638,13 +639,18 @@ static void handle_windowevent(SDL_Event *ev)
         update_displaychangelistener(&scon->dcl, 500);
         break;
     case SDL_WINDOWEVENT_CLOSE:
+        info_report("[INFERNO-DISPLAY] window-close event received");
         if (qemu_console_is_graphic(scon->dcl.con)) {
             if (scon->opts->has_window_close && !scon->opts->window_close) {
                 allow_close = false;
             }
             if (allow_close) {
+                info_report("[INFERNO-DISPLAY] window-close honoured; requesting shutdown "
+                            "(host-ui) — pass -display sdl,window-close=off to prevent this");
                 shutdown_action = SHUTDOWN_ACTION_POWEROFF;
                 qemu_system_shutdown_request(SHUTDOWN_CAUSE_HOST_UI);
+            } else {
+                info_report("[INFERNO-DISPLAY] window-close ignored (window-close=off)");
             }
         } else {
             SDL_HideWindow(scon->real_window);
@@ -686,6 +692,7 @@ void sdl2_poll_events(struct sdl2_console *scon)
             handle_textinput(ev);
             break;
         case SDL_QUIT:
+            info_report("[INFERNO-DISPLAY] SDL_QUIT received");
             if (scon->opts->has_window_close && !scon->opts->window_close) {
                 allow_close = false;
             }
@@ -788,6 +795,7 @@ static void sdl_mouse_define(DisplayChangeListener *dcl,
 
 static void sdl_cleanup(void)
 {
+    info_report("[INFERNO-DISPLAY] display cleanup started");
     if (guest_sprite) {
         SDL_FreeCursor(guest_sprite);
     }
@@ -898,6 +906,7 @@ static void sdl2_display_init(DisplayState *ds, DisplayOptions *o)
                 SDL_GetError());
         exit(1);
     }
+    info_report("[INFERNO-DISPLAY] SDL initialized");
 #ifdef SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR /* only available since SDL 2.0.8 */
     SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
 #endif

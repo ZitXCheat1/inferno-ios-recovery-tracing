@@ -483,6 +483,14 @@ static void usb_tcp_host_attach(USBPort *port)
         return;
     }
 
+    info_report("[INFERNO-CONN] subsystem: hw/usb/hcd-tcp.c (TCP Remote USB Host)");
+    info_report("[INFERNO-CONN] requested socket type: %s",
+                s->conn_type == TCP_REMOTE_CONN_TYPE_UNIX ? "unix" :
+                s->conn_type == TCP_REMOTE_CONN_TYPE_IPV4 ? "ipv4" : "ipv6");
+    info_report("[INFERNO-CONN] requested path/address: %s:%u",
+                s->conn_addr ? s->conn_addr : "(default)", s->conn_port);
+    info_report("[INFERNO-CONN] connection role: host controller (guest USB device attach)");
+
     switch (s->conn_type) {
     case TCP_REMOTE_CONN_TYPE_UNIX:
         sock = usb_tcp_host_connect_unix(s, &err);
@@ -498,9 +506,13 @@ static void usb_tcp_host_attach(USBPort *port)
     }
 
     if (sock == -1) {
+        info_report("[INFERNO-CONN] initialization result: failed");
+        info_report("[INFERNO-CONN] fallback attempted: none (non-fatal; USB host controller "
+                    "remains unattached for this session)");
         error_report_err(err);
         return;
     }
+    info_report("[INFERNO-CONN] initialization result: connected");
 
     ioc = qio_channel_new_fd(sock, &err);
     if (ioc == NULL) {
