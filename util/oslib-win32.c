@@ -61,6 +61,48 @@ void *qemu_anon_ram_alloc(size_t size, uint64_t *align, bool shared,
     ptr = VirtualAlloc(NULL, size, MEM_COMMIT, PAGE_READWRITE);
     trace_qemu_anon_ram_alloc(size, ptr);
 
+    if (!ptr) {
+        /*
+         * [INFERNO-ALLOC] VirtualAlloc() is a native Win32 API and never touches the
+         * C runtime's errno. The caller (ram_block_add() in system/physmem.c) reports
+         * failure via error_setg_errno(errp, errno, ...) — on this path that errno is
+         * always stale/unrelated CRT state, which repeatedly surfaced as a misleading
+         * "Invalid argument" regardless of the actual Win32 error. Report the real
+         * cause here in one combined message, and set errno to ENOMEM (the closest
+         * portable equivalent) so the caller's own message is at least sensible
+         * ("Cannot allocate memory") instead of actively wrong.
+         */
+        DWORD win32_err = GetLastError();
+        char win32_msg[256] = { 0 };
+        MEMORYSTATUSEX mem_status = { .dwLength = sizeof(mem_status) };
+        unsigned long long avail_commit_bytes = 0;
+
+        if (!FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM |
+                                FORMAT_MESSAGE_IGNORE_INSERTS,
+                            NULL, win32_err,
+                            MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), win32_msg,
+                            sizeof(win32_msg), NULL)) {
+            snprintf(win32_msg, sizeof(win32_msg), "(no system message available)");
+        } else {
+            /* FormatMessageA appends a trailing CRLF; trim it for a one-line log. */
+            size_t msg_len = strlen(win32_msg);
+            while (msg_len > 0 &&
+                  (win32_msg[msg_len - 1] == '\n' || win32_msg[msg_len - 1] == '\r')) {
+                win32_msg[--msg_len] = '\0';
+            }
+        }
+
+        if (GlobalMemoryStatusEx(&mem_status)) {
+            avail_commit_bytes = mem_status.ullAvailPageFile;
+        }
+
+        error_report("[INFERNO-ALLOC] cannot allocate guest RAM: requested=%zu bytes, "
+                     "Win32 error=%lu (%s), available system commit=%llu bytes",
+                     size, (unsigned long)win32_err, win32_msg, avail_commit_bytes);
+
+        errno = ENOMEM;
+    }
+
     if (ptr && align) {
         *align = MAX(get_allocation_granularity(), getpagesize());
     }
