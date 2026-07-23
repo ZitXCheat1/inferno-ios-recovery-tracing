@@ -34,6 +34,7 @@
 #include "tb-internal.h"
 #include "internal-common.h"
 #include "system/runstate.h"
+#include "qemu/error-report.h"
 
 
 /* List iterators for lists of tagged pointers in TranslationBlock. */
