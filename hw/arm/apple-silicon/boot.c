@@ -32,6 +32,199 @@
 #include "lzfse.h"
 #include "lzss.h"
 
+#ifdef _WIN32
+#include <psapi.h>
+#endif
+
+/*
+ * [INFERNO-COMMIT] Native Windows commit-charge snapshot, taken immediately before a
+ * large firmware allocation — the C# host's preflight (HostMemoryPreflight.cs) samples
+ * commit once, seconds before this point, and is only advisory: a boot that was
+ * proven to fail 108,034,592 bytes into the ramdisk allocation with 7.48GB of commit
+ * "available" at the earlier preflight sample demonstrates the gap directly. This is
+ * the state at the actual moment of allocation, not several hundred milliseconds
+ * earlier. GlobalMemoryStatusEx's ullAvailPageFile is this *process's* maximum
+ * committable amount (ProcessAvailableCommit) — it is not necessarily the same as the
+ * system-wide commit headroom, which GetPerformanceInfo's CommitLimit-CommitTotal
+ * (SystemCommitAvailable) reports; both are logged, not conflated.
+ */
+#ifdef _WIN32
+static void inferno_log_commit_snapshot(const char *component, size_t requested)
+{
+    MEMORYSTATUSEX mem_status = { .dwLength = sizeof(mem_status) };
+    PERFORMANCE_INFORMATION perf_info = { .cb = sizeof(perf_info) };
+    PROCESS_MEMORY_COUNTERS_EX proc_counters = { .cb = sizeof(proc_counters) };
+
+    info_report("[INFERNO-COMMIT] component: %s", component);
+    info_report("[INFERNO-COMMIT] requested: %zu", requested);
+
+    if (GlobalMemoryStatusEx(&mem_status)) {
+        info_report("[INFERNO-COMMIT] process available commit (ullAvailPageFile): "
+                    "%llu", (unsigned long long)mem_status.ullAvailPageFile);
+    }
+
+    if (GetPerformanceInfo(&perf_info, sizeof(perf_info))) {
+        unsigned long long page_size = (unsigned long long)perf_info.PageSize;
+        unsigned long long commit_total = (unsigned long long)perf_info.CommitTotal * page_size;
+        unsigned long long commit_limit = (unsigned long long)perf_info.CommitLimit * page_size;
+        unsigned long long commit_avail =
+            commit_limit > commit_total ? commit_limit - commit_total : 0;
+
+        info_report("[INFERNO-COMMIT] system commit total: %llu", commit_total);
+        info_report("[INFERNO-COMMIT] system commit limit: %llu", commit_limit);
+        info_report("[INFERNO-COMMIT] system commit available: %llu", commit_avail);
+    }
+
+    if (GetProcessMemoryInfo(GetCurrentProcess(),
+                             (PROCESS_MEMORY_COUNTERS *)&proc_counters,
+                             sizeof(proc_counters))) {
+        info_report("[INFERNO-COMMIT] process private usage: %llu",
+                    (unsigned long long)proc_counters.PrivateUsage);
+    }
+}
+#else
+static void inferno_log_commit_snapshot(const char *component, size_t requested)
+{
+    (void)component;
+    (void)requested;
+}
+#endif
+
+/*
+ * [INFERNO-ALLOC] Graceful (non-aborting) allocation for the large firmware buffers in
+ * extract_im4p_payload(). Plain g_malloc0() calls abort() the whole process on
+ * failure (confirmed: a real boot's ramdisk allocation aborted with Windows status
+ * 0xC0000409 when Windows commit charge was transiently exhausted, even though a
+ * C#-side preflight check moments earlier had reported sufficient headroom — commit
+ * is volatile and can be consumed by other processes between the two points). Using
+ * g_try_malloc0 instead makes that same condition a recoverable NULL return, handled
+ * by the caller via a bounded single retry (see inferno_guarded_malloc0_retrying)
+ * rather than a process-ending abort.
+ *
+ * Canary guarding (an earlier corruption-detection measure, now empirically
+ * unnecessary — every canary check has passed since it was added, and the real cause
+ * was proven to be commit exhaustion, not memory corruption) is independently gated
+ * behind INFERNO_DIAGNOSTIC_FIRMWARE_CANARIES, separate from
+ * INFERNO_DIAGNOSTIC_NO_ENCRYPTION, so either can be enabled without the other.
+ */
+#define INFERNO_CANARY_SIZE 16
+
+#ifdef INFERNO_DIAGNOSTIC_FIRMWARE_CANARIES
+
+static const uint8_t inferno_canary_pattern[INFERNO_CANARY_SIZE] = {
+    0xDE, 0xAD, 0xC0, 0xDE, 0xFE, 0xED, 0xFA, 0xCE,
+    0xBA, 0xAD, 0xF0, 0x0D, 0xCA, 0xFE, 0xBA, 0xBE,
+};
+
+/// Returns NULL on allocation failure — never aborts. Caller must check.
+static uint8_t *inferno_guarded_malloc0_once(size_t size, const char *component)
+{
+    uint8_t *block = g_try_malloc0(size + 2 * INFERNO_CANARY_SIZE);
+    uint8_t *payload;
+
+    if (block == NULL) {
+        return NULL;
+    }
+
+    payload = block + INFERNO_CANARY_SIZE;
+    memcpy(block, inferno_canary_pattern, INFERNO_CANARY_SIZE);
+    memcpy(payload + size, inferno_canary_pattern, INFERNO_CANARY_SIZE);
+
+    info_report("[INFERNO-ALLOC] component: %s", component);
+    info_report("[INFERNO-ALLOC] requested bytes: %zu", size);
+    info_report("[INFERNO-ALLOC] allocation type: g_try_malloc0+canary");
+    info_report("[INFERNO-ALLOC] pointer: %p", (void *)payload);
+
+    return payload;
+}
+
+/// Returns true if both canaries are intact. Logs and returns false on violation —
+/// never aborts, since a diagnostic check must not itself change program behavior
+/// beyond logging (a silent, non-fatal detector, per this cycle's instructions).
+static bool inferno_guarded_check(const uint8_t *payload, size_t size,
+                                  const char *component, const char *stage)
+{
+    const uint8_t *block = payload - INFERNO_CANARY_SIZE;
+    bool prefix_ok = memcmp(block, inferno_canary_pattern, INFERNO_CANARY_SIZE) == 0;
+    bool suffix_ok =
+        memcmp(payload + size, inferno_canary_pattern, INFERNO_CANARY_SIZE) == 0;
+
+    if (!prefix_ok || !suffix_ok) {
+        error_report("[INFERNO-ALLOC] CANARY VIOLATION component=%s stage=%s "
+                     "prefix_ok=%d suffix_ok=%d size=%zu pointer=%p",
+                     component, stage, prefix_ok, suffix_ok, size, (void *)payload);
+    }
+
+    return prefix_ok && suffix_ok;
+}
+
+static void inferno_guarded_free(uint8_t *payload, const char *component, size_t size)
+{
+    info_report("[INFERNO-ALLOC] freed component: %s", component);
+    info_report("[INFERNO-ALLOC] pointer: %p", (void *)payload);
+    info_report("[INFERNO-ALLOC] bytes: %zu", size);
+    g_free(payload - INFERNO_CANARY_SIZE);
+}
+
+#else /* !INFERNO_DIAGNOSTIC_FIRMWARE_CANARIES: plain allocation, zero overhead */
+
+static uint8_t *inferno_guarded_malloc0_once(size_t size, const char *component)
+{
+    (void)component;
+    return g_try_malloc0(size);
+}
+
+static bool inferno_guarded_check(const uint8_t *payload, size_t size,
+                                  const char *component, const char *stage)
+{
+    (void)payload;
+    (void)size;
+    (void)component;
+    (void)stage;
+    return true;
+}
+
+static void inferno_guarded_free(uint8_t *payload, const char *component, size_t size)
+{
+    (void)component;
+    (void)size;
+    g_free(payload);
+}
+
+#endif /* INFERNO_DIAGNOSTIC_FIRMWARE_CANARIES */
+
+/*
+ * [INFERNO-ALLOC] Single bounded retry for a large firmware allocation that fails due
+ * to transient commit exhaustion. Only used for allocation failure (a NULL return),
+ * never for malformed input/bounds/canary problems, which are separate, non-retryable
+ * failure classes handled by their own checks elsewhere in extract_im4p_payload().
+ */
+static uint8_t *inferno_guarded_malloc0(size_t size, const char *component)
+{
+    uint8_t *payload;
+
+    inferno_log_commit_snapshot(component, size);
+    payload = inferno_guarded_malloc0_once(size, component);
+    if (payload != NULL) {
+        return payload;
+    }
+
+    error_report("[INFERNO-ALLOC] first attempt failed for component=%s size=%zu",
+                 component, size);
+    error_report("[INFERNO-ALLOC] retry reason: allocation failure, treated as "
+                "transient commit exhaustion");
+
+    g_usleep(300 * 1000); /* 300ms bounded wait, per this cycle's 250-500ms guidance */
+
+    error_report("[INFERNO-ALLOC] commit before retry:");
+    inferno_log_commit_snapshot(component, size);
+
+    payload = inferno_guarded_malloc0_once(size, component);
+    error_report("[INFERNO-ALLOC] retry result: %s", payload != NULL ? "success" : "failed");
+
+    return payload;
+}
+
 #if 0
 #define DINFO(fmt, ...) info_report(fmt, ##__VA_ARGS__)
 #else
@@ -348,10 +541,14 @@ static void extract_im4p_payload(const char *filename, char *payload_type,
     int len;
     uint8_t *payload_data;
 
+    info_report("[INFERNO-BOOT] kernel path: %s", filename ? filename : "(null)");
+
     if (!g_file_get_contents(filename, (gchar **)&file_data, &fsize, NULL)) {
         error_setg(&error_fatal, "file read for `%s` failed", filename);
         return;
     }
+
+    info_report("[INFERNO-BOOT] kernel file opened (size=%" G_GSIZE_FORMAT ")", fsize);
 
     if (asn1_array2tree(img4_definitions_array, &img4_definitions,
                         errorDescription) != ASN1_SUCCESS) {
@@ -416,72 +613,157 @@ static void extract_im4p_payload(const char *filename, char *payload_type,
         return;
     }
 
-    payload_data = g_malloc0(len);
-    ret = asn1_read_value(img4, "data", payload_data, &len);
-    g_free(file_data);
+    {
+        uint32_t requested_len = len;
 
-    if (ret != ASN1_SUCCESS) {
-        error_setg(&error_fatal, "img4 payload read for `%s` failed: %d",
-                   filename, ret);
-        return;
-    }
+        payload_data = inferno_guarded_malloc0((size_t)requested_len,
+                                               "im4p_payload_data");
+        if (payload_data == NULL) {
+            error_setg(&error_fatal,
+                       "FirmwareAllocationFailure: component=im4p_payload_data "
+                       "requested=%u bytes for `%s`",
+                       requested_len, filename);
+            return;
+        }
+        ret = asn1_read_value(img4, "data", payload_data, &len);
+        g_free(file_data);
 
-    asn1_delete_structure(&img4);
-    asn1_delete_structure(&img4_definitions);
-
-    if (memcmp(payload_data, "bvx", 3) == 0) {
-        size_t decode_buffer_size = len * 8;
-        uint8_t *decode_buffer = g_malloc0(decode_buffer_size);
-        int decoded_length = lzfse_decode_buffer(
-            decode_buffer, decode_buffer_size, payload_data, len, NULL);
-        g_free(payload_data);
-
-        if (decoded_length == 0 || decoded_length == decode_buffer_size) {
-            error_setg(
-                &error_fatal,
-                "LZFSE decompression for `%s` failed; insufficient buffer size",
-                filename);
-            g_free(decode_buffer);
+        if (ret != ASN1_SUCCESS) {
+            error_setg(&error_fatal, "img4 payload read for `%s` failed: %d",
+                       filename, ret);
             return;
         }
 
-        *data = decode_buffer;
-        *length = decoded_length;
-        return;
-    }
-
-    if (memcmp(payload_data, "complzss", 8) == 0) {
-        LzssCompHeader *comp_header = (LzssCompHeader *)payload_data;
-        size_t uncompressed_size = be32_to_cpu(comp_header->uncompressed_size);
-        size_t compressed_size = be32_to_cpu(comp_header->compressed_size);
-        uint8_t *decode_buffer = g_malloc0(uncompressed_size);
-        int decoded_length =
-            decompress_lzss(decode_buffer, comp_header->data, compressed_size);
-        if (decoded_length == 0 || decoded_length != uncompressed_size) {
-            error_setg(&error_fatal, "LZSS decompression for `%s` failed",
-                       filename);
-            g_free(decode_buffer);
+        if (!inferno_guarded_check(payload_data, requested_len,
+                                   "im4p_payload_data", "post-asn1-read")) {
+            error_setg(&error_fatal,
+                       "im4p_payload_data buffer overrun detected for `%s` "
+                       "(requested=%u actual_len=%d)",
+                       filename, requested_len, len);
             return;
         }
 
-        size_t monitor_off = compressed_size + sizeof(LzssCompHeader);
-        if (secure_monitor && monitor_off < len) {
-            size_t monitor_size = len - monitor_off;
-            DINFO("Found AP Secure Monitor in payload with size 0x%zX!",
-                  monitor_size);
-            *secure_monitor = g_malloc0(monitor_size);
-            memcpy(*secure_monitor, payload_data + monitor_off, monitor_size);
+        asn1_delete_structure(&img4);
+        asn1_delete_structure(&img4_definitions);
+
+        info_report("[INFERNO-BOOT] IM4P payload type: %.4s", payload_type);
+        info_report("[INFERNO-BOOT] compressed payload size: %d", len);
+
+        if (memcmp(payload_data, "bvx", 3) == 0) {
+            size_t decode_buffer_size = len * 8;
+            uint8_t *decode_buffer =
+                inferno_guarded_malloc0(decode_buffer_size, "im4p_lzfse_decode_buffer");
+            int decoded_length;
+
+            if (decode_buffer == NULL) {
+                error_setg(&error_fatal,
+                           "FirmwareAllocationFailure: component=im4p_lzfse_decode_buffer "
+                           "requested=%zu bytes for `%s`",
+                           decode_buffer_size, filename);
+                inferno_guarded_free(payload_data, "im4p_payload_data", requested_len);
+                return;
+            }
+
+            decoded_length = lzfse_decode_buffer(
+                decode_buffer, decode_buffer_size, payload_data, len, NULL);
+            inferno_guarded_check(payload_data, requested_len, "im4p_payload_data",
+                                  "post-lzfse-decode");
+            inferno_guarded_free(payload_data, "im4p_payload_data", requested_len);
+
+            if (decoded_length == 0 || decoded_length == decode_buffer_size) {
+                error_setg(
+                    &error_fatal,
+                    "LZFSE decompression for `%s` failed; insufficient buffer size",
+                    filename);
+                inferno_guarded_free(decode_buffer, "im4p_lzfse_decode_buffer",
+                                     decode_buffer_size);
+                return;
+            }
+
+            if (!inferno_guarded_check(decode_buffer, decode_buffer_size,
+                                       "im4p_lzfse_decode_buffer", "post-lzfse-decode")) {
+                error_setg(&error_fatal,
+                           "im4p_lzfse_decode_buffer overrun detected for `%s`",
+                           filename);
+                return;
+            }
+
+            info_report("[INFERNO-BOOT] decompressed payload size: %d (LZFSE)",
+                         decoded_length);
+
+            /* Ownership transfers to the caller, who will call a plain g_free() on
+             * *data — hand back an unguarded copy rather than leak the canary-offset
+             * pointer into code that doesn't know about it. */
+            *data = g_memdup2(decode_buffer, decoded_length);
+            *length = decoded_length;
+            inferno_guarded_free(decode_buffer, "im4p_lzfse_decode_buffer",
+                                 decode_buffer_size);
+            return;
         }
 
-        g_free(payload_data);
+        if (memcmp(payload_data, "complzss", 8) == 0) {
+            LzssCompHeader *comp_header = (LzssCompHeader *)payload_data;
+            size_t uncompressed_size = be32_to_cpu(comp_header->uncompressed_size);
+            size_t compressed_size = be32_to_cpu(comp_header->compressed_size);
+            uint8_t *decode_buffer =
+                inferno_guarded_malloc0(uncompressed_size, "im4p_lzss_decode_buffer");
+            int decoded_length;
 
-        *data = decode_buffer;
-        *length = decoded_length;
-        return;
+            if (decode_buffer == NULL) {
+                error_setg(&error_fatal,
+                           "FirmwareAllocationFailure: component=im4p_lzss_decode_buffer "
+                           "requested=%zu bytes for `%s`",
+                           uncompressed_size, filename);
+                inferno_guarded_free(payload_data, "im4p_payload_data", requested_len);
+                return;
+            }
+
+            decoded_length =
+                decompress_lzss(decode_buffer, comp_header->data, compressed_size);
+
+            if (decoded_length == 0 || decoded_length != uncompressed_size) {
+                error_setg(&error_fatal, "LZSS decompression for `%s` failed",
+                           filename);
+                inferno_guarded_free(decode_buffer, "im4p_lzss_decode_buffer",
+                                     uncompressed_size);
+                return;
+            }
+
+            if (!inferno_guarded_check(decode_buffer, uncompressed_size,
+                                       "im4p_lzss_decode_buffer", "post-lzss-decode")) {
+                error_setg(&error_fatal,
+                           "im4p_lzss_decode_buffer overrun detected for `%s`",
+                           filename);
+                return;
+            }
+
+            size_t monitor_off = compressed_size + sizeof(LzssCompHeader);
+            if (secure_monitor && monitor_off < len) {
+                size_t monitor_size = len - monitor_off;
+                DINFO("Found AP Secure Monitor in payload with size 0x%zX!",
+                      monitor_size);
+                *secure_monitor = g_malloc0(monitor_size);
+                memcpy(*secure_monitor, payload_data + monitor_off, monitor_size);
+            }
+
+            inferno_guarded_check(payload_data, requested_len, "im4p_payload_data",
+                                  "post-lzss-decode");
+            inferno_guarded_free(payload_data, "im4p_payload_data", requested_len);
+
+            *data = g_memdup2(decode_buffer, decoded_length);
+            *length = decoded_length;
+            inferno_guarded_free(decode_buffer, "im4p_lzss_decode_buffer",
+                                 uncompressed_size);
+            return;
+        }
+
+        /* Uncompressed/raw payload (the RestoreRamDisk's actual case): ownership
+         * transfers to the caller, so hand back a plain, unguarded copy rather than
+         * the canary-offset pointer. */
+        *data = g_memdup2(payload_data, len);
+        *length = len;
+        inferno_guarded_free(payload_data, "im4p_payload_data", requested_len);
     }
-
-    *data = payload_data;
-    *length = len;
 }
 
 AppleDTNode *apple_boot_load_dt_file(const char *filename)
@@ -690,6 +972,10 @@ void apple_boot_finalise_dt(AppleDTNode *root, AddressSpace *as,
 
     address_space_rw(as, info->device_tree_addr, MEMTXATTRS_UNSPECIFIED, buf,
                      info->device_tree_size, true);
+    info_report("[INFERNO-MEM] devicetree address: 0x" HWADDR_FMT_plx,
+                info->device_tree_addr);
+    info_report("[INFERNO-MEM] devicetree bytes written: %" PRIu64,
+                info->device_tree_size);
     g_free(buf);
 }
 
@@ -706,7 +992,13 @@ uint8_t *apple_boot_load_trustcache_file(const char *filename, uint64_t *size)
     uint32_t expected_file_size;
     uint32_t trustcache_entry_size;
 
+    info_report("[INFERNO-BOOT] trustcache path: %s", filename ? filename : "(null)");
+
     extract_im4p_payload(filename, payload_type, &file_data, &length, NULL);
+
+    info_report("[INFERNO-BOOT] trustcache file opened");
+    info_report("[INFERNO-BOOT] trustcache container: IM4P");
+    info_report("[INFERNO-BOOT] trustcache payload type: %.4s", payload_type);
 
     if (memcmp(payload_type, "trst", 4) != 0 &&
         memcmp(payload_type, "rtsc", 4) != 0 &&
@@ -718,6 +1010,7 @@ uint8_t *apple_boot_load_trustcache_file(const char *filename, uint64_t *size)
     }
 
     file_size = (unsigned long)length;
+    info_report("[INFERNO-BOOT] trustcache payload size: %lu", file_size);
 
     trustcache_size = ROUND_UP_16K(file_size + 8);
     trustcache_data = (uint32_t *)g_malloc0(trustcache_size);
@@ -736,6 +1029,8 @@ uint8_t *apple_boot_load_trustcache_file(const char *filename, uint64_t *size)
     // bytes long) for v2
     trustcache_version = trustcache_data[2];
     trustcache_entry_count = trustcache_data[7];
+    info_report("[INFERNO-BOOT] trustcache structure version: %u, entry_count: %u",
+                trustcache_version, trustcache_entry_count);
 
     switch (trustcache_version) {
     case 1:
@@ -758,6 +1053,8 @@ uint8_t *apple_boot_load_trustcache_file(const char *filename, uint64_t *size)
     assert_cmpuint(file_size, ==, expected_file_size);
 
     *size = trustcache_size;
+    info_report("[INFERNO-BOOT] trustcache loaded (wrapped size=0x%" PRIX64 ")",
+                trustcache_size);
     return (uint8_t *)trustcache_data;
 }
 
@@ -769,7 +1066,15 @@ void apple_boot_load_ramdisk(const char *filename, AddressSpace *as, hwaddr pa,
     uint32_t length = 0;
     char payload_type[4];
 
+    info_report("[INFERNO-BOOT] ramdisk path: %s", filename ? filename : "(null)");
+
     extract_im4p_payload(filename, payload_type, &file_data, &length, NULL);
+
+    info_report("[INFERNO-BOOT] ramdisk file opened");
+    info_report("[INFERNO-BOOT] ramdisk container: IM4P");
+    info_report("[INFERNO-BOOT] ramdisk payload type: %.4s", payload_type);
+    info_report("[INFERNO-BOOT] ramdisk source size: %u", length);
+
     if (memcmp(payload_type, "rdsk", 4) != 0 &&
         memcmp(payload_type, "raw", 4) != 0) {
         error_setg(&error_fatal, "`%s` is a `%.4s` object (expected `rdsk`)",
@@ -779,10 +1084,14 @@ void apple_boot_load_ramdisk(const char *filename, AddressSpace *as, hwaddr pa,
 
     file_size = length;
     file_data = g_realloc(file_data, file_size);
+    info_report("[INFERNO-BOOT] ramdisk prepared size: %lu", file_size);
+    info_report("[INFERNO-BOOT] ramdisk host buffer ready");
 
     address_space_rw(as, pa, MEMTXATTRS_UNSPECIFIED, file_data, file_size,
                      true);
     *size = file_size;
+    info_report("[INFERNO-MEM] ramdisk address: 0x" HWADDR_FMT_plx, pa);
+    info_report("[INFERNO-MEM] ramdisk bytes written: %lu", file_size);
     g_free(file_data);
 }
 
@@ -1018,6 +1327,7 @@ MachoHeader64 *apple_boot_load_kernel(const char *filename,
 
     header = apple_boot_parse_macho(data, len);
     g_free(data);
+    info_report("[INFERNO-BOOT] kernel Mach-O parsed and segments relocated");
     return header;
 }
 
@@ -1033,9 +1343,14 @@ MachoHeader64 *apple_boot_parse_macho(uint8_t *data, uint32_t len)
 
     header = (MachoHeader64 *)data;
     assert_cmphex(header->magic, ==, MACH_MAGIC_64);
+    info_report("[INFERNO-BOOT] Mach-O magic valid (0x%" PRIX32 ")",
+                header->magic);
+    info_report("[INFERNO-BOOT] Mach-O file type: %" PRIu32, header->file_type);
 
     apple_boot_get_kc_bounds(header, &text_base, &kc_base, &kc_end, NULL, NULL);
     assert_cmphex(kc_base, <, kc_end);
+    info_report("[INFERNO-BOOT] kernel text base: 0x%" PRIX64, text_base);
+    info_report("[INFERNO-BOOT] kernel physical base: 0x%" PRIX64, kc_base);
 
     phys_base = g_malloc0(kc_end - kc_base);
 
@@ -1056,6 +1371,8 @@ MachoHeader64 *apple_boot_parse_macho(uint8_t *data, uint32_t len)
                segCmd->filesize);
     }
 
+    info_report("[INFERNO-BOOT] kernel segments loaded");
+
     return (MachoHeader64 *)(phys_base + text_base - kc_base);
 }
 
@@ -1072,7 +1389,10 @@ uint32_t apple_boot_build_version(MachoHeader64 *header)
     for (index = 0; index < header->n_cmds; index++) {
         switch (cmd->cmd) {
         case LC_BUILD_VERSION: {
-            return ((MachoBuildVersionCommand *)cmd)->sdk;
+            uint32_t sdk = ((MachoBuildVersionCommand *)cmd)->sdk;
+            info_report("[INFERNO-BOOT] build version resolved: 0x%" PRIX32,
+                        sdk);
+            return sdk;
         }
 
         default:
