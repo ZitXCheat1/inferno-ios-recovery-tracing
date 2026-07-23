@@ -25,6 +25,7 @@
 #include "arm_ldst.h"
 #include "semihosting/semihost.h"
 #include "cpregs.h"
+#include "hw/arm/apple-silicon/inferno-pc-probe.h"
 
 static TCGv_i64 cpu_X[32];
 static TCGv_i64 cpu_pc;
@@ -10346,6 +10347,24 @@ static void aarch64_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
     }
 
     s->pc_curr = pc;
+
+    /*
+     * [INFERNO-PC-PROBE] Translation-time-only lookup against a small,
+     * bounded target table (see inferno-pc-probe.h). This is O(1)-ish
+     * (max 4 entries) and runs once per instruction *translation*, not per
+     * execution -- for the overwhelming majority of PCs that never match a
+     * registered target, this emits nothing into the TCG IR and has zero
+     * runtime cost. It never raises an exception and never touches guest
+     * state; it only conditionally emits a helper call that logs on hit.
+     */
+    {
+        int inferno_probe_idx = inferno_pc_probe_match(pc);
+        if (inferno_probe_idx >= 0) {
+            gen_helper_inferno_pc_probe_hit(tcg_env,
+                                            tcg_constant_i32(inferno_probe_idx));
+        }
+    }
+
     insn = arm_ldl_code(env, &s->base, pc, s->sctlr_b);
     s->insn = insn;
     s->base.pc_next = pc + 4;

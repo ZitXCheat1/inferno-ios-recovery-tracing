@@ -23,6 +23,7 @@
 #include "hw/arm/apple-silicon/boot.h"
 #include "hw/arm/apple-silicon/dart.h"
 #include "hw/arm/apple-silicon/dt.h"
+#include "hw/arm/apple-silicon/inferno-pc-probe.h"
 #include "hw/arm/apple-silicon/kernel_patches.h"
 #include "hw/arm/apple-silicon/lm-backlight.h"
 #include "hw/arm/apple-silicon/mem.h"
@@ -325,6 +326,20 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
                              &ro_upper);
 
     get_kaslr_slides(t8030, &g_phys_slide, &g_virt_slide);
+
+    /*
+     * [INFERNO-PC-PROBE] Feasibility-proof registration only: the mailbox
+     * helper's unslid function start, already cross-validated across 3
+     * dynamic RTKit-provenance runs (see build-provenance.json). Registered
+     * here -- right after the slide this boot actually used is known, and
+     * well before the vCPU starts executing -- so the translator's
+     * bounded lookup table is populated before any translation happens.
+     * Not yet exposed as a -machine property/CLI argument (out of scope for
+     * this feasibility cycle); a real configurable interface is future work.
+     */
+#define INFERNO_PC_PROBE_MAILBOX_HELPER_UNSLID_PC 0xfffffff00830fe24ULL
+    inferno_pc_probe_add(INFERNO_PC_PROBE_MAILBOX_HELPER_UNSLID_PC, g_virt_slide, 4,
+                        "mailbox_helper");
 
     g_phys_base = DRAM_BASE;
     g_virt_base = kc_base + (g_virt_slide - g_phys_slide);

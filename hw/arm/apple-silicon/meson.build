@@ -8,6 +8,7 @@ arm_common_ss.add(when: 'CONFIG_APPLE_SOC', if_true: files(
     'a9.c',
     'boot.c',
     'dt.c',
+    'inferno-pc-probe.c',
     'inferno-trace.c',
     'mem.c',
     'mt-spi.c',
