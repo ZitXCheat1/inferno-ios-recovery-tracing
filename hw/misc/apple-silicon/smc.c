@@ -47,6 +47,9 @@
 void (*apple_smc_capture_cpu_hook)(int cpu_index, AppleSMCCpuSnapshot *out) = NULL;
 
 void (*apple_smc_capture_frame_chain_hook)(int cpu_index, AppleSMCFrameChain *out) = NULL;
+void (*apple_smc_capture_vtable_hook)(int cpu_index, uint64_t object_addr,
+                                      uint64_t slot_offset,
+                                      AppleSMCVtableResolution *out) = NULL;
 
 static AppleSMCRingEntry apple_smc_ring[APPLE_SMC_RING_BUFFER_SIZE];
 static unsigned apple_smc_ring_pos;
@@ -133,6 +136,17 @@ void apple_smc_mailbox_capture_provenance(const char *mailbox_role, uint64_t add
         apple_smc_capture_frame_chain_hook(cpu_index, &o->frame_chain);
     }
 
+    /*
+     * [INFERNO-VTABLE] Resolves the authenticated indirect call at LR-4 (`blraa x9, x8`)
+     * identified via offline Capstone disassembly of this exact kernelcache build: the
+     * call target is loaded from [*[X19] + 0x5f8]. X19 (index 19 in o->x, the object
+     * pointer / "this") is only meaningful once the CPU snapshot above has actually
+     * populated o->x, hence the nested check.
+     */
+    if (apple_smc_capture_vtable_hook != NULL && o->x[19] != 0) {
+        apple_smc_capture_vtable_hook(cpu_index, o->x[19], 0x5f8, &o->vtable);
+    }
+
     apple_smc_ring_push_ex(0, false, 0, false, "mmio_write");
 }
 
@@ -214,6 +228,17 @@ static void apple_smc_log_reset_capture(const char *reason,
                         " LR=0x%016" PRIx64,
                         i, origin->frame_chain.frames[i].fp,
                         origin->frame_chain.frames[i].lr);
+        }
+
+        if (origin->vtable.valid) {
+            info_report("[INFERNO-VTABLE] object_addr=0x%016" PRIx64
+                        " vtable_addr=0x%016" PRIx64 " slot_offset=0x%" PRIx64
+                        " raw_slot_value=0x%016" PRIx64,
+                        origin->vtable.object_addr, origin->vtable.vtable_addr,
+                        origin->vtable.slot_offset, origin->vtable.raw_slot_value);
+        } else {
+            info_report("[INFERNO-VTABLE] not resolved (hook unavailable or object_addr "
+                        "was 0)");
         }
     }
 

@@ -231,6 +231,22 @@ typedef struct AppleSMCFrameChain {
     AppleSMCFrameEntry frames[APPLE_SMC_MAX_FRAMES];
 } AppleSMCFrameChain;
 
+/// Read-only resolution of the authenticated indirect call at the LR-4 site
+/// (`blraa x9, x8`) previously identified via offline Capstone disassembly of this
+/// exact kernelcache build: x16/x9 is loaded from [vtable + slot_offset], where vtable
+/// is *[object_addr] and object_addr is X19 at the point LR was captured. slot_offset
+/// (0x5f8) is specific to this one compiled kernel/build, not a universal ABI constant.
+/// raw_slot_value is exactly what the guest's own PAC-authenticated load produced —
+/// this struct never strips, recomputes, or bypasses authentication; it only reads the
+/// same guest memory the guest itself already read, for read-only observation.
+typedef struct AppleSMCVtableResolution {
+    bool valid;
+    uint64_t object_addr;
+    uint64_t vtable_addr;
+    uint64_t slot_offset;
+    uint64_t raw_slot_value;
+} AppleSMCVtableResolution;
+
 /// Set by the per-target machine init (t8030.c) to a function that reads the current
 /// CPU's AArch64 register state into `out`. NULL until registered; smc.c must check
 /// for NULL before calling.
@@ -239,6 +255,13 @@ extern void (*apple_smc_capture_cpu_hook)(int cpu_index, AppleSMCCpuSnapshot *ou
 /// Set by the per-target machine init (t8030.c) to a function that captures a validated
 /// frame pointer chain from the current CPU's stack. NULL until registered.
 extern void (*apple_smc_capture_frame_chain_hook)(int cpu_index, AppleSMCFrameChain *out);
+
+/// Set by the per-target machine init (t8030.c) to a function that resolves the
+/// authenticated vtable slot described by AppleSMCVtableResolution above. NULL until
+/// registered.
+extern void (*apple_smc_capture_vtable_hook)(int cpu_index, uint64_t object_addr,
+                                              uint64_t slot_offset,
+                                              AppleSMCVtableResolution *out);
 
 /// Ring buffer of recent SMC key operations, kept entirely with generic (non-target)
 /// data plus the optional CPU snapshot above, so it can be maintained in smc.c without
@@ -280,6 +303,7 @@ typedef struct AppleSMCMessageOrigin {
     uint64_t pstate;
     uint64_t x[31]; // x0-x30
     AppleSMCFrameChain frame_chain;
+    AppleSMCVtableResolution vtable;
     uint64_t mmio_address;
     uint64_t mmio_value;
     int64_t guest_time_ns;

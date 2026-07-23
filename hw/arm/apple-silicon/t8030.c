@@ -2857,6 +2857,46 @@ void t8030_capture_frame_chain(int cpu_index, AppleSMCFrameChain *chain)
     }
 }
 
+/*
+ * [INFERNO-VTABLE] Read-only resolution of the object's vtable slot at the offset
+ * established via offline disassembly. Performs exactly two guest-memory reads — the
+ * same two loads the guest itself already performed to reach this call site — and
+ * changes nothing about guest state or execution. Never strips/recomputes PAC bits;
+ * raw_slot_value is exactly what cpu_memory_rw_debug reads from guest memory.
+ */
+static void t8030_smc_resolve_vtable(int cpu_index, uint64_t object_addr,
+                                     uint64_t slot_offset,
+                                     AppleSMCVtableResolution *out)
+{
+    CPUState *cpu;
+    uint64_t vtable_addr = 0;
+    uint64_t raw_slot_value = 0;
+
+    memset(out, 0, sizeof(*out));
+
+    cpu = cpu_index >= 0 ? qemu_get_cpu(cpu_index) : NULL;
+    if (cpu == NULL || object_addr == 0) {
+        return;
+    }
+
+    if (cpu_memory_rw_debug(cpu, object_addr, &vtable_addr, sizeof(vtable_addr), 0) != 0) {
+        return;
+    }
+    if (vtable_addr == 0) {
+        return;
+    }
+    if (cpu_memory_rw_debug(cpu, vtable_addr + slot_offset, &raw_slot_value,
+                            sizeof(raw_slot_value), 0) != 0) {
+        return;
+    }
+
+    out->valid = true;
+    out->object_addr = object_addr;
+    out->vtable_addr = vtable_addr;
+    out->slot_offset = slot_offset;
+    out->raw_slot_value = raw_slot_value;
+}
+
 static void t8030_cpu_reset(AppleT8030MachineState *t8030)
 {
     CPUState *cpu;
@@ -2957,6 +2997,7 @@ static void t8030_init(MachineState *machine)
     qemu_register_shutdown_notifier(&t8030_shutdown_notifier);
     apple_smc_capture_cpu_hook = t8030_smc_capture_cpu;
     apple_smc_capture_frame_chain_hook = t8030_capture_frame_chain;
+    apple_smc_capture_vtable_hook = t8030_smc_resolve_vtable;
 
     if ((t8030->sep_fw_filename == NULL) != (t8030->sep_rom_filename == NULL)) {
         error_setg(&error_fatal,
