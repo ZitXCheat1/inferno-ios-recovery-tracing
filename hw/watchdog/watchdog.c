@@ -20,6 +20,7 @@
  */
 
 #include "qemu/osdep.h"
+#include "qemu/error-report.h"
 #include "qemu/option.h"
 #include "qemu/config-file.h"
 #include "qemu/queue.h"
@@ -48,6 +49,8 @@ void watchdog_perform_action(void)
 
     switch (watchdog_action) {
     case WATCHDOG_ACTION_RESET:     /* same as 'system_reset' in monitor */
+        info_report("[INFERNO-RESET] guest reset requested (source: hw/watchdog/watchdog.c "
+                    "watchdog_perform_action, generic watchdog framework, action=RESET)");
         qapi_event_send_watchdog(WATCHDOG_ACTION_RESET);
         qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
         break;

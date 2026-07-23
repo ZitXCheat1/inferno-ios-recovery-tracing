@@ -289,6 +289,7 @@ void qemu_system_vmstop_request_prepare(void)
 
 void qemu_system_vmstop_request(RunState state)
 {
+    info_report("[INFERNO-RUNSTATE] vmstop requested: %d", (int)state);
     vmstop_requested = state;
     qemu_mutex_unlock(&vmstop_lock);
     qemu_notify_event();
@@ -684,8 +685,15 @@ void qemu_system_guest_pvshutdown(void)
 
 void qemu_system_reset_request(ShutdownCause reason)
 {
+    info_report("[INFERNO-RUNSTATE] reset requested: %s (value=%d)",
+                ShutdownCause_str(reason), (int)reason);
+    info_report("[INFERNO-RUNSTATE] reboot_action: %s",
+                reboot_action == REBOOT_ACTION_SHUTDOWN ? "shutdown (-no-reboot)" : "reset");
+
     if (reboot_action == REBOOT_ACTION_SHUTDOWN &&
         reason != SHUTDOWN_CAUSE_SUBSYSTEM_RESET) {
+        info_report("[INFERNO-RUNSTATE] -no-reboot converts this guest reset into a shutdown "
+                    "(cause preserved as %s)", ShutdownCause_str(reason));
         shutdown_requested = reason;
     } else if (!cpus_are_resettable()) {
         error_report("cpus are not resettable, terminating");
@@ -786,6 +794,12 @@ void qemu_system_shutdown_request_with_code(ShutdownCause reason,
 
 void qemu_system_shutdown_request(ShutdownCause reason)
 {
+    info_report("[INFERNO-RUNSTATE] shutdown requested");
+    info_report("[INFERNO-RUNSTATE] shutdown cause: %s", ShutdownCause_str(reason));
+    info_report("[INFERNO-RUNSTATE] shutdown cause value: %d", (int)reason);
+    info_report("[INFERNO-RUNSTATE] requesting thread id: %d", qemu_get_thread_id());
+    info_report("[INFERNO-RUNSTATE] VM running: %s", runstate_is_running() ? "true" : "false");
+
     trace_qemu_system_shutdown_request(reason);
     replay_shutdown_request(reason);
     shutdown_requested = reason;
@@ -809,6 +823,7 @@ static void qemu_system_shutdown(ShutdownCause cause)
 
 void qemu_system_powerdown_request(void)
 {
+    info_report("[INFERNO-RUNSTATE] powerdown requested");
     trace_qemu_system_powerdown_request();
     powerdown_requested = 1;
     qemu_notify_event();
@@ -843,9 +858,12 @@ static bool main_loop_should_exit(int *status)
     }
     request = qemu_shutdown_requested();
     if (request) {
+        info_report("[INFERNO-RUNSTATE] main loop terminating: shutdown cause %s (value=%d)",
+                    ShutdownCause_str(request), (int)request);
         qemu_kill_report();
         qemu_system_shutdown(request);
         if (shutdown_action == SHUTDOWN_ACTION_PAUSE) {
+            info_report("[INFERNO-RUNSTATE] shutdown_action=PAUSE; vm stopped instead of exiting");
             vm_stop(RUN_STATE_SHUTDOWN);
         } else {
             if (shutdown_exit_code != EXIT_SUCCESS) {
@@ -854,6 +872,7 @@ static bool main_loop_should_exit(int *status)
                 panic_action == PANIC_ACTION_EXIT_FAILURE) {
                 *status = EXIT_FAILURE;
             }
+            info_report("[INFERNO-RUNSTATE] final process exit code: %d", *status);
             return true;
         }
     }

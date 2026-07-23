@@ -22,6 +22,7 @@
 #include "hw/watchdog/apple_wdt.h"
 #include "migration/vmstate.h"
 #include "qemu/bitops.h"
+#include "qemu/error-report.h"
 #include "qemu/log.h"
 #include "qemu/module.h"
 #include "qemu/timer.h"
@@ -72,6 +73,12 @@ struct AppleWDTState {
 #pragma pack(pop)
 
     uint32_t scratch;
+
+    /* [INFERNO-WDT] diagnostics: rate-limit state noise, log only transitions. */
+    bool inferno_logged_created;
+    bool inferno_chip_reset_armed;
+    bool inferno_sys_reset_armed;
+    bool inferno_expired;
 };
 
 static unsigned int wdog_cntfrq_period_ns(AppleWDTState *s)
@@ -117,6 +124,13 @@ static void wdt_update(void *opaque)
 
     if (s->reg.chip_control & WDOG_CTL_EN_RESET) {
         if (chip_tmr >= s->reg.chip_reset_counter) {
+            info_report("[INFERNO-WDT] watchdog expired: chip watchdog "
+                        "(timer=%u >= reset_counter=%u, cntfrq=%" PRIu64 "Hz)",
+                        chip_tmr, s->reg.chip_reset_counter, s->cntfrq_hz);
+            info_report("[INFERNO-WDT] requesting guest reset (source: hw/watchdog/apple_wdt.c "
+                        "wdt_update, chip watchdog, SHUTDOWN_CAUSE_GUEST_RESET via "
+                        "watchdog_perform_action)");
+            s->inferno_expired = true;
             trace_apple_wdt_chip_reset();
             watchdog_perform_action();
             apple_wdt_reset(DEVICE(s));
@@ -129,6 +143,15 @@ static void wdt_update(void *opaque)
 
     if (s->reg.sys_control & WDOG_CTL_EN_RESET) {
         if (sys_tmr >= s->reg.sys_reset_counter) {
+            info_report("[INFERNO-WDT] watchdog expired: system watchdog "
+                        "(timer=%u >= reset_counter=%u, cntfrq=%" PRIu64 "Hz, "
+                        "configured timeout=%.1fs)",
+                        sys_tmr, s->reg.sys_reset_counter, s->cntfrq_hz,
+                        (double)s->reg.sys_reset_counter / (double)s->cntfrq_hz);
+            info_report("[INFERNO-WDT] requesting guest reset (source: hw/watchdog/apple_wdt.c "
+                        "wdt_update, system watchdog, SHUTDOWN_CAUSE_GUEST_RESET via "
+                        "watchdog_perform_action)");
+            s->inferno_expired = true;
             trace_apple_wdt_system_reset();
             watchdog_perform_action();
             apple_wdt_reset(DEVICE(s));
@@ -176,15 +199,55 @@ static void wdt_reg_write(void *opaque, hwaddr addr, uint64_t data,
     switch (addr) {
     case REG_CHIP_WDOG_TMR:
         val = wdt_get_clock(s) - val;
+        if (s->reg.chip_control & WDOG_CTL_EN_RESET) {
+            info_report("[INFERNO-WDT] watchdog kicked: chip (deadline in %u ticks / %.1fs)",
+                        s->reg.chip_reset_counter,
+                        (double)s->reg.chip_reset_counter / (double)s->cntfrq_hz);
+        }
         break;
     case REG_CHIP_WDOG_CTL:
         if (val & WDOG_CTL_ACK_IRQ) {
             wdt_set_irq(s, 0);
         }
         val &= ~WDOG_CTL_ACK_IRQ;
+        {
+            bool now_armed = (val & WDOG_CTL_EN_RESET) != 0;
+            if (now_armed != s->inferno_chip_reset_armed) {
+                s->inferno_chip_reset_armed = now_armed;
+                if (now_armed) {
+                    info_report("[INFERNO-WDT] enabled: chip reset (reset_counter=%u, "
+                                "timeout=%.1fs, ctl=0x%x)",
+                                s->reg.chip_reset_counter,
+                                (double)s->reg.chip_reset_counter / (double)s->cntfrq_hz, val);
+                } else {
+                    info_report("[INFERNO-WDT] watchdog disabled: chip reset (ctl=0x%x)", val);
+                }
+            }
+        }
         break;
     case REG_SYS_WDOG_TMR:
         val = wdt_get_clock(s) - val;
+        if (s->reg.sys_control & WDOG_CTL_EN_RESET) {
+            info_report("[INFERNO-WDT] watchdog kicked: system (deadline in %u ticks / %.1fs)",
+                        s->reg.sys_reset_counter,
+                        (double)s->reg.sys_reset_counter / (double)s->cntfrq_hz);
+        }
+        break;
+    case REG_SYS_WDOG_CTL:
+        {
+            bool now_armed = (val & WDOG_CTL_EN_RESET) != 0;
+            if (now_armed != s->inferno_sys_reset_armed) {
+                s->inferno_sys_reset_armed = now_armed;
+                if (now_armed) {
+                    info_report("[INFERNO-WDT] enabled: system reset (reset_counter=%u, "
+                                "timeout=%.1fs, ctl=0x%x)",
+                                s->reg.sys_reset_counter,
+                                (double)s->reg.sys_reset_counter / (double)s->cntfrq_hz, val);
+                } else {
+                    info_report("[INFERNO-WDT] watchdog disabled: system reset (ctl=0x%x)", val);
+                }
+            }
+        }
         break;
     default:
         break;
@@ -253,6 +316,8 @@ static void apple_wdt_realize(DeviceState *dev, Error **errp)
     s->cnt_period_ns = wdog_cntfrq_period_ns(s);
     s->timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, wdt_update, s);
     apple_wdt_reset(dev);
+    info_report("[INFERNO-WDT] device created (cntfrq=%" PRIu64 "Hz)", s->cntfrq_hz);
+    s->inferno_logged_created = true;
 }
 
 static void apple_wdt_unrealize(DeviceState *dev)

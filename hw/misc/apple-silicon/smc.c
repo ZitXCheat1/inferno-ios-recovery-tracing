@@ -19,12 +19,15 @@
  */
 
 #include "qemu/osdep.h"
+#include "hw/core/cpu.h"
 #include "hw/misc/apple-silicon/a7iop/rtkit.h"
 #include "hw/misc/apple-silicon/smc.h"
 #include "migration/vmstate.h"
 #include "qapi/error.h"
+#include "qemu/error-report.h"
 #include "qemu/memalign.h"
 #include "qemu/queue.h"
+#include "qemu/timer.h"
 #include "system/runstate.h"
 
 #if 0
@@ -40,6 +43,194 @@
 
 #define APPLE_SMC_MMIO_ASC (0)
 #define APPLE_SMC_MMIO_SRAM (1)
+
+void (*apple_smc_capture_cpu_hook)(int cpu_index, AppleSMCCpuSnapshot *out) = NULL;
+
+void (*apple_smc_capture_frame_chain_hook)(int cpu_index, AppleSMCFrameChain *out) = NULL;
+
+static AppleSMCRingEntry apple_smc_ring[APPLE_SMC_RING_BUFFER_SIZE];
+static unsigned apple_smc_ring_pos;
+
+static void apple_smc_ring_push_ex(uint32_t key, bool is_write, uint32_t value,
+                                   bool capture_cpu, const char *stage)
+{
+    AppleSMCRingEntry *e = &apple_smc_ring[apple_smc_ring_pos];
+    apple_smc_ring_pos = (apple_smc_ring_pos + 1) % APPLE_SMC_RING_BUFFER_SIZE;
+
+    memset(e, 0, sizeof(*e));
+    e->valid = true;
+    e->host_time_ns = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+    e->key = key;
+    e->is_write = is_write;
+    e->value = value;
+    e->cpu_index = current_cpu ? current_cpu->cpu_index : -1;
+    e->stage = stage;
+
+    if (capture_cpu && apple_smc_capture_cpu_hook != NULL) {
+        apple_smc_capture_cpu_hook(e->cpu_index, &e->cpu);
+    }
+}
+
+/*
+ * [INFERNO-RTKIT-ORIGIN] Provenance ring: one entry per completed AP->IOP doorbell
+ * write captured synchronously at the guest MMIO write in
+ * hw/misc/apple-silicon/a7iop/mailbox/regs-v4.c (still on the vCPU thread, so
+ * current_cpu is valid there — unlike everywhere past the bottom-half boundary).
+ * Looked up later by exact (msg, endpoint) match when the corresponding SMC command
+ * is actually dispatched, since multiple messages can be queued ahead of the one that
+ * eventually turns into the 'rest' write.
+ */
+static AppleSMCMessageOrigin apple_smc_provenance_ring[APPLE_SMC_PROVENANCE_RING_SIZE];
+static unsigned apple_smc_provenance_ring_pos;
+static uint64_t apple_smc_provenance_sequence;
+
+void apple_smc_mailbox_capture_provenance(const char *mailbox_role, uint64_t addr,
+                                          uint64_t data, const uint8_t raw16[16])
+{
+    AppleSMCMessageOrigin *o;
+    uint64_t msg;
+    uint32_t endpoint;
+    int cpu_index;
+
+    if (mailbox_role == NULL || strcmp(mailbox_role, "SMC-ap") != 0) {
+        return;
+    }
+
+    memcpy(&msg, raw16, sizeof(msg));
+    memcpy(&endpoint, raw16 + 8, sizeof(endpoint));
+    cpu_index = current_cpu ? current_cpu->cpu_index : -1;
+
+    o = &apple_smc_provenance_ring[apple_smc_provenance_ring_pos];
+    apple_smc_provenance_ring_pos =
+        (apple_smc_provenance_ring_pos + 1) % APPLE_SMC_PROVENANCE_RING_SIZE;
+
+    memset(o, 0, sizeof(*o));
+    o->valid = true;
+    o->sequence = ++apple_smc_provenance_sequence;
+    o->msg = msg;
+    o->endpoint = endpoint;
+    o->mmio_address = addr;
+    o->mmio_value = data;
+    o->cpu_index = cpu_index;
+    o->host_time_ns = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+    o->guest_time_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+
+    if (apple_smc_capture_cpu_hook != NULL) {
+        AppleSMCCpuSnapshot snap = { 0 };
+        apple_smc_capture_cpu_hook(cpu_index, &snap);
+        if (snap.valid) {
+            o->el = snap.el;
+            o->pc = snap.pc;
+            o->lr = snap.lr;
+            o->sp = snap.sp;
+            o->fp = snap.fp;
+            o->pstate = snap.pstate;
+            memcpy(o->x, snap.x, sizeof(o->x));
+        }
+    }
+
+    if (apple_smc_capture_frame_chain_hook != NULL) {
+        apple_smc_capture_frame_chain_hook(cpu_index, &o->frame_chain);
+    }
+
+    apple_smc_ring_push_ex(0, false, 0, false, "mmio_write");
+}
+
+/// Most recent unconsumed provenance entry matching (msg, endpoint) exactly. Searches
+/// newest-first so a duplicate-payload collision resolves to the most recent (and thus
+/// most likely correct) sender.
+static const AppleSMCMessageOrigin *apple_smc_provenance_lookup(uint64_t msg,
+                                                                 uint32_t endpoint)
+{
+    for (unsigned i = 0; i < APPLE_SMC_PROVENANCE_RING_SIZE; i++) {
+        unsigned idx = (apple_smc_provenance_ring_pos - 1 - i +
+                       2 * APPLE_SMC_PROVENANCE_RING_SIZE) %
+                      APPLE_SMC_PROVENANCE_RING_SIZE;
+        AppleSMCMessageOrigin *o = &apple_smc_provenance_ring[idx];
+        if (o->valid && o->msg == msg && o->endpoint == endpoint) {
+            return o;
+        }
+    }
+    return NULL;
+}
+
+static void apple_smc_log_reset_capture(const char *reason,
+                                        const AppleSMCMessageOrigin *origin)
+{
+    AppleSMCCpuSnapshot snap = { 0 };
+    int cpu_index = current_cpu ? current_cpu->cpu_index : -1;
+
+    if (apple_smc_capture_cpu_hook != NULL) {
+        apple_smc_capture_cpu_hook(cpu_index, &snap);
+    }
+
+    info_report("[INFERNO-SMC-RESET] reason=%s (live callback CPU context — expected "
+                "invalid, this callback runs on the async RTKit bottom half, not the "
+                "originating vCPU thread)",
+                reason);
+    if (snap.valid) {
+        info_report("[INFERNO-SMC-RESET] live cpu=%d pc=0x%016" PRIx64
+                    " lr=0x%016" PRIx64, cpu_index, snap.pc, snap.lr);
+    } else {
+        info_report("[INFERNO-SMC-RESET] live cpu=%d (no valid CPU context, as expected)",
+                    cpu_index);
+    }
+
+    info_report("[INFERNO-SMC-RESET] provenance found: %s",
+                origin != NULL ? "true" : "false");
+    if (origin != NULL) {
+        info_report("[INFERNO-SMC-RESET] message sequence: %" PRIu64, origin->sequence);
+        info_report("[INFERNO-SMC-RESET] originating CPU: %d", origin->cpu_index);
+        info_report("[INFERNO-SMC-RESET] originating PC: 0x%016" PRIx64, origin->pc);
+        info_report("[INFERNO-SMC-RESET] originating LR: 0x%016" PRIx64, origin->lr);
+        info_report("[INFERNO-SMC-RESET] originating SP: 0x%016" PRIx64, origin->sp);
+        info_report("[INFERNO-SMC-RESET] originating FP: 0x%016" PRIx64, origin->fp);
+        info_report("[INFERNO-SMC-RESET] originating PSTATE: 0x%016" PRIx64
+                    " EL: %d", origin->pstate, origin->el);
+
+        for (int row = 0; row < 31; row += 5) {
+            int end = row + 5;
+            if (end > 31) end = 31;
+            char buf[512];
+            int off = 0;
+            for (int i = row; i < end; i++) {
+                off += snprintf(buf + off, sizeof(buf) - off,
+                                " X%d=0x%016" PRIx64, i, origin->x[i]);
+            }
+            info_report("[INFERNO-SMC-RESET] originating registers:%s", buf);
+        }
+
+        info_report("[INFERNO-SMC-RESET] endpoint: %u", origin->endpoint);
+        info_report("[INFERNO-SMC-RESET] enqueue time: %" PRId64 "ns (host), %" PRId64
+                    "ns (guest virtual)",
+                    origin->host_time_ns, origin->guest_time_ns);
+        info_report("[INFERNO-SMC-RESET] dispatch time: %" PRId64 "ns (host)",
+                    qemu_clock_get_ns(QEMU_CLOCK_REALTIME));
+
+        info_report("[INFERNO-SMC-RESET] frame chain (%d frames):",
+                    origin->frame_chain.count);
+        for (int i = 0; i < origin->frame_chain.count; i++) {
+            info_report("[INFERNO-SMC-RESET]   frame[%d] FP=0x%016" PRIx64
+                        " LR=0x%016" PRIx64,
+                        i, origin->frame_chain.frames[i].fp,
+                        origin->frame_chain.frames[i].lr);
+        }
+    }
+
+    info_report("[INFERNO-SMC-RESET] prior SMC/RTKit pipeline events (most recent last):");
+    for (unsigned i = 0; i < APPLE_SMC_RING_BUFFER_SIZE; i++) {
+        unsigned idx = (apple_smc_ring_pos + i) % APPLE_SMC_RING_BUFFER_SIZE;
+        AppleSMCRingEntry *e = &apple_smc_ring[idx];
+        if (!e->valid) {
+            continue;
+        }
+        info_report("[INFERNO-SMC-RESET]   t=%" PRId64 "ns stage=%s key='%c%c%c%c' %s "
+                    "value=0x%08x cpu=%d%s",
+                    e->host_time_ns, e->stage ? e->stage : "?", SMC_KEY_FORMAT(e->key),
+                    e->is_write ? "write" : "read", e->value, e->cpu_index,
+                    e->cpu.valid ? " (cpu snapshot captured)" : "");
+    }
+}
 
 typedef struct {
     uint8_t cmd;
@@ -64,6 +255,12 @@ struct AppleSMCState {
     uint8_t *sram;
     uint32_t sram_size;
     bool is_booted;
+    /// Provenance for the SMC_WRITE_KEY command currently being dispatched by
+    /// apple_smc_handle_key_endpoint, if a match was found. Set immediately before
+    /// calling key_entry->write() and read by that write callback (e.g.
+    /// apple_smc_mbse_write) — safe as a single scratch field because RTKit messages
+    /// are dispatched one at a time, synchronously, within the same bottom-half.
+    const AppleSMCMessageOrigin *pending_write_origin;
 };
 
 SMCKey *apple_smc_get_key(AppleSMCState *s, uint32_t key)
@@ -248,12 +445,21 @@ static SMCResult apple_smc_mbse_write(SMCKey *key, SMCKeyData *data,
 
     value = ldl_le_p(in);
 
+    apple_smc_ring_push_ex(key->key, /*is_write=*/true, value, /*capture_cpu=*/false,
+                           "key_write");
+
     switch (value) {
     case 'susp': // seems to mean suspend SoC, not AP.
     case 'offw':
+        info_report("[INFERNO-RESET] guest shutdown requested (source: "
+                    "hw/misc/apple-silicon/smc.c apple_smc_mbse_write, MBSE key='%s')",
+                    value == 'susp' ? "susp" : "offw");
         qemu_system_shutdown_request(SHUTDOWN_CAUSE_GUEST_SHUTDOWN);
         return SMC_RESULT_SUCCESS;
     case 'rest':
+        info_report("[INFERNO-RESET] guest reset requested (source: "
+                    "hw/misc/apple-silicon/smc.c apple_smc_mbse_write, MBSE key='rest')");
+        apple_smc_log_reset_capture("MBSE_rest", s->pending_write_origin);
         qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
         return SMC_RESULT_SUCCESS;
     case 'waka': // FIXME: Are we supposed to do anything here?
@@ -327,6 +533,13 @@ static SMCResult apple_smc_sensor_query_read(SMCKey *key, SMCKeyData *data,
     return SMC_RESULT_BAD_ARGUMENT_ERROR;
 }
 
+/// Mirrors rtkit.c's private EP_USER_START (32): apple_rtkit_register_user_ep() adds
+/// this offset to every user endpoint before it reaches the raw AppleRTKitMessage on
+/// the wire, then apple_rtkit_handle_messages_bh subtracts it back off before calling
+/// this handler. Provenance is captured from the raw (pre-subtraction) doorbell
+/// message, so the lookup key here must re-add it to match.
+#define APPLE_SMC_RTKIT_EP_USER_START 32
+
 static void apple_smc_handle_key_endpoint(void *opaque, uint8_t ep,
                                           uint64_t msg)
 {
@@ -341,6 +554,10 @@ static void apple_smc_handle_key_endpoint(void *opaque, uint8_t ep,
     kmsg = (KeyMessage *)&msg;
 
     key = le32_to_cpu(kmsg->key);
+
+    s->pending_write_origin =
+        apple_smc_provenance_lookup(msg, (uint32_t)ep + APPLE_SMC_RTKIT_EP_USER_START);
+    apple_smc_ring_push_ex(key, kmsg->cmd == SMC_WRITE_KEY, 0, false, "dispatch");
 
     SMC_LOG_MSG(ep, msg);
 

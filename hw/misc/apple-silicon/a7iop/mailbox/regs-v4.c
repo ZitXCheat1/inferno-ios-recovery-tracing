@@ -21,6 +21,7 @@
 #include "qemu/osdep.h"
 #include "qemu/lockable.h"
 #include "qemu/log.h"
+#include "hw/misc/apple-silicon/smc.h"
 #include "private.h"
 
 #if 0
@@ -89,6 +90,17 @@ static void apple_a7iop_v4_mailbox_reg_write(void *opaque, hwaddr addr,
             msg = g_new0(AppleA7IOPMessage, 1);
             memcpy(msg->data, s->iop_send_reg, sizeof(msg->data));
             qemu_mutex_unlock(&s->lock);
+            /*
+             * [INFERNO-RTKIT-ORIGIN] This is the real guest (AP) doorbell completion —
+             * confirmed by this call's own pre-existing "AP sent" trace label below,
+             * and by apple_a7iop_mailbox_send_iop()'s downstream s->iop_mailbox
+             * pointer only being wired up on this side (the REG_AP_SEND0-3 path below
+             * routes through a NULL s->ap_mailbox on this object and is not the live
+             * guest path for this mailbox). Last synchronous point with valid
+             * current_cpu before the async RTKit bottom half takes over. No-op unless
+             * this mailbox belongs to the SMC IOP (role "SMC-ap").
+             */
+            apple_smc_mailbox_capture_provenance(s->role, addr, data, msg->data);
             apple_a7iop_mailbox_send_iop(s, msg);
             IOP_LOG_MSG(s, "AP sent", msg);
         } else {
@@ -108,6 +120,13 @@ static void apple_a7iop_v4_mailbox_reg_write(void *opaque, hwaddr addr,
             msg = g_new0(AppleA7IOPMessage, 1);
             memcpy(msg->data, s->ap_send_reg, sizeof(msg->data));
             qemu_mutex_unlock(&s->lock);
+            /*
+             * [INFERNO-RTKIT-ORIGIN] Present for symmetry with the REG_IOP_SEND3 case
+             * above, in case some other A7IOP-mailbox device actually drives this path
+             * (this SMC mailbox does not — see the comment above the REG_IOP_SEND3
+             * capture call for why that one, not this one, is the live guest path).
+             */
+            apple_smc_mailbox_capture_provenance(s->role, addr, data, msg->data);
             apple_a7iop_mailbox_send_ap(s, msg);
             IOP_LOG_MSG(s, "IOP sent", msg);
         } else {
