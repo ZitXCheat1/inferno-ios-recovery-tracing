@@ -24,6 +24,7 @@
 #include "hw/arm/apple-silicon/dart.h"
 #include "hw/arm/apple-silicon/dt.h"
 #include "hw/arm/apple-silicon/inferno-pc-probe.h"
+#include "hw/arm/apple-silicon/inferno-ramdisk-probe.h"
 #include "hw/arm/apple-silicon/kernel_patches.h"
 #include "hw/arm/apple-silicon/lm-backlight.h"
 #include "hw/arm/apple-silicon/mem.h"
@@ -377,6 +378,17 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
                                 info->ramdisk_addr, &info->ramdisk_size);
         info->ramdisk_size = ROUND_UP_16K(info->ramdisk_size);
         phys_ptr += info->ramdisk_size;
+
+        /*
+         * [INFERNO-RAMDISK-PROBE] Registered with the exact base/size this
+         * boot attempt actually uses -- the same values set_memory_range()
+         * below (via apple_boot_finalise_dt) advertises to the guest as
+         * /chosen/memory-map/RAMDisk. Idempotent: t8030_memory_setup() runs
+         * on every reset, including guest-triggered ones.
+         */
+        inferno_ramdisk_probe_set_gate(t8030->ramdisk_read_probe);
+        inferno_ramdisk_probe_register(info->ramdisk_addr, info->ramdisk_size,
+                                       INFERNO_RAMDISK_PROBE_MAX_EVENTS);
     }
 
     // TZ0
@@ -2772,6 +2784,7 @@ static void t8030_shutdown_cpu_snapshot(Notifier *notifier, void *data)
                 ShutdownCause_str(*cause), (int)*cause);
 
     apple_boot_stage_report(&t8030->boot_stages);
+    inferno_ramdisk_probe_report();
     inferno_trace_report(&g_inferno_trace);
 
     CPU_FOREACH (cpu) {
@@ -3340,6 +3353,7 @@ static char *t8030_get_boot_mode(Object *obj, Error **errp)
 PROP_VISIT_GETTER_SETTER(uint64, ecid);
 PROP_GETTER_SETTER(bool, kaslr_off);
 PROP_GETTER_SETTER(bool, force_dfu);
+PROP_GETTER_SETTER(bool, ramdisk_read_probe);
 PROP_GETTER_SETTER(int, usb_conn_type);
 PROP_STR_GETTER_SETTER(trustcache_filename);
 PROP_STR_GETTER_SETTER(ticket_filename);
@@ -3406,6 +3420,13 @@ static void t8030_class_init(ObjectClass *klass, const void *data)
     object_class_property_set_description(klass, "kaslr-off", "Disable KASLR");
     object_class_property_add_bool(klass, "force-dfu", t8030_get_force_dfu,
                                    t8030_set_force_dfu);
+    /*
+     * [INFERNO-RAMDISK-PROBE] Diagnostic-only, off by default. See
+     * include/hw/arm/apple-silicon/inferno-ramdisk-probe.h.
+     */
+    object_class_property_add_bool(klass, "ramdisk-read-probe",
+                                   t8030_get_ramdisk_read_probe,
+                                   t8030_set_ramdisk_read_probe);
     object_class_property_set_description(klass, "force-dfu", "Force DFU");
     object_class_property_add_enum(
         klass, "usb-conn-type", "USBTCPRemoteConnType",
