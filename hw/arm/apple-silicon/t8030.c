@@ -340,7 +340,40 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
      */
 #define INFERNO_PC_PROBE_MAILBOX_HELPER_UNSLID_PC 0xfffffff00830fe24ULL
     inferno_pc_probe_add(INFERNO_PC_PROBE_MAILBOX_HELPER_UNSLID_PC, g_virt_slide, 4,
-                        "mailbox_helper");
+                        "mailbox_helper", false);
+
+    /*
+     * [INFERNO-RAMDISK-PROBE] Entry hook for the copy-loop function that was
+     * proven (this cycle, via LC_FUNCTION_STARTS + full disassembly of the
+     * decompressed kernelcache) to contain all 8 RAMDisk-header-read PCs --
+     * a generic overlap-safe memcpy/bcopy (4024 static callers found via
+     * BL-target XREF scan, so which specific caller matters here can only be
+     * answered dynamically, not statically). Registered only when the
+     * RAMDisk read probe itself is enabled, so it costs nothing otherwise.
+     * capture_context=true logs full X0-X30 at entry, which for this
+     * function's calling convention is dest=X0, src=X1, len=X2.
+     */
+#define INFERNO_RAMDISK_COPYLOOP_UNSLID_PC 0xfffffff0097b41f0ULL
+    /*
+     * The two steady-state store instructions in that same copy loop
+     * (stnp x8,x9,[x3] / stnp x10,x11,[x3,#0x10] -- destination register is
+     * X3 in both, confirmed by the same disassembly). Hooked via the same
+     * generic PC-probe rather than a dedicated store-instrumentation path:
+     * these are two specific, already-known guest addresses, not a class of
+     * instructions to cover generally, so the translation-time PC-match
+     * check already used for mailbox_helper/copyloop_entry applies exactly
+     * as well here. 16 hits each, matching the requested iteration cap.
+     */
+#define INFERNO_RAMDISK_STORE1_UNSLID_PC 0xfffffff0097b424cULL
+#define INFERNO_RAMDISK_STORE2_UNSLID_PC 0xfffffff0097b4250ULL
+    if (t8030->ramdisk_read_probe) {
+        inferno_pc_probe_add(INFERNO_RAMDISK_COPYLOOP_UNSLID_PC, g_virt_slide, 4,
+                            "ramdisk_copyloop_entry", true);
+        inferno_pc_probe_add(INFERNO_RAMDISK_STORE1_UNSLID_PC, g_virt_slide, 16,
+                            "ramdisk_store_1", true);
+        inferno_pc_probe_add(INFERNO_RAMDISK_STORE2_UNSLID_PC, g_virt_slide, 16,
+                            "ramdisk_store_2", true);
+    }
 
     g_phys_base = DRAM_BASE;
     g_virt_base = kc_base + (g_virt_slide - g_phys_slide);

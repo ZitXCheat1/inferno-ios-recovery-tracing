@@ -16,7 +16,7 @@ InfernoPcProbeTarget inferno_pc_probe_targets[INFERNO_PC_PROBE_MAX_TARGETS];
 int inferno_pc_probe_count;
 
 void inferno_pc_probe_add(uint64_t unslid_pc, uint64_t slide, uint32_t max_hits,
-                          const char *label)
+                          const char *label, bool capture_context)
 {
     InfernoPcProbeTarget *t;
     int i;
@@ -39,6 +39,7 @@ void inferno_pc_probe_add(uint64_t unslid_pc, uint64_t slide, uint32_t max_hits,
             t->max_hits = max_hits;
             t->hit_count = 0;
             t->enabled = true;
+            t->capture_context = capture_context;
             info_report("[PLUGIN-PC] re-registered target (reset) unslid_pc=0x%016"
                        PRIx64 " runtime_pc=0x%016" PRIx64 " slide=0x%016" PRIx64
                        " max_hits=%u label=%s",
@@ -59,6 +60,7 @@ void inferno_pc_probe_add(uint64_t unslid_pc, uint64_t slide, uint32_t max_hits,
     t->max_hits = max_hits;
     t->hit_count = 0;
     t->enabled = true;
+    t->capture_context = capture_context;
     pstrcpy(t->label, sizeof(t->label), label);
 
     info_report("[PLUGIN-PC] registered target unslid_pc=0x%016" PRIx64

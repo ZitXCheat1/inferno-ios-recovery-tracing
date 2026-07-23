@@ -13,7 +13,7 @@
 
 #include "qemu/osdep.h"
 
-#define INFERNO_PC_PROBE_MAX_TARGETS 4
+#define INFERNO_PC_PROBE_MAX_TARGETS 6
 #define INFERNO_PC_PROBE_LABEL_LEN 32
 
 typedef struct InfernoPcProbeTarget {
@@ -22,6 +22,12 @@ typedef struct InfernoPcProbeTarget {
     uint32_t max_hits;
     uint32_t hit_count;
     bool enabled;
+    /* When true, the helper also does a full X0-X30/frame-chain capture via
+     * the existing apple_smc_capture_cpu_hook/apple_smc_capture_frame_chain_hook
+     * (same reuse as the RAMDisk header-context capture) and logs it. When
+     * false (the original mailbox_helper behavior), only the lightweight
+     * vcpu/pc/hit line is logged -- unchanged from the prior cycle. */
+    bool capture_context;
     char label[INFERNO_PC_PROBE_LABEL_LEN];
 } InfernoPcProbeTarget;
 
@@ -36,7 +42,7 @@ extern int inferno_pc_probe_count;
  * starts executing -- there is no locking around the target table.
  */
 void inferno_pc_probe_add(uint64_t unslid_pc, uint64_t slide, uint32_t max_hits,
-                          const char *label);
+                          const char *label, bool capture_context);
 
 /*
  * Translation-time lookup only. Returns the target index if `pc` exactly

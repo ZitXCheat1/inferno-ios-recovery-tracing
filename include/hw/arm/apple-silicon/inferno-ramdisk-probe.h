@@ -16,9 +16,16 @@
 #define HW_ARM_APPLE_SILICON_INFERNO_RAMDISK_PROBE_H
 
 #include "qemu/osdep.h"
+#include "hw/misc/apple-silicon/smc.h"
 
 #define INFERNO_RAMDISK_PROBE_MAX_EVENTS 64
 #define INFERNO_RAMDISK_PROBE_MAX_UNIQUE_PCS 16
+#define INFERNO_RAMDISK_BLOCK_SIZE 4096
+/* 32768 blocks * 4096 bytes/block = 128MiB -- comfortably covers the
+ * ~103MiB (26375-block) RestoreRamDisk with headroom, fixed-size, no heap. */
+#define INFERNO_RAMDISK_MAX_BLOCKS 32768
+#define INFERNO_RAMDISK_BITMAP_BYTES (INFERNO_RAMDISK_MAX_BLOCKS / 8)
+#define INFERNO_HFSX_REGION_COUNT 6
 
 typedef struct InfernoRamdiskProbePc {
     uint64_t runtime_pc;
@@ -28,17 +35,64 @@ typedef struct InfernoRamdiskProbePc {
     uint32_t access_sizes_seen;
 } InfernoRamdiskProbePc;
 
+/*
+ * Captured exactly once, on the first read overlapping the HFSX
+ * volume-header range. Reuses the already-proven synchronous RTKit capture
+ * hooks (apple_smc_capture_cpu_hook / apple_smc_capture_frame_chain_hook) --
+ * no new register/frame-walk code was written for this.
+ */
+typedef struct InfernoRamdiskHeaderContext {
+    bool captured;
+    uint64_t source_va;
+    uint64_t source_pa;
+    uint32_t access_size;
+    uint64_t kernel_slide;
+    AppleSMCCpuSnapshot cpu;
+    AppleSMCFrameChain frame_chain;
+} InfernoRamdiskHeaderContext;
+
+typedef struct InfernoHfsxRegion {
+    const char *name;
+    uint64_t start_offset; /* offset within the RAMDisk, inclusive */
+    uint64_t end_offset;   /* exclusive */
+    bool configured;
+    bool read_observed;
+    uint64_t first_offset;
+    uint64_t first_pc;
+    uint32_t read_count;
+    uint64_t total_bytes;
+    uint32_t unique_blocks;
+} InfernoHfsxRegion;
+
 typedef struct InfernoRamdiskProbeState {
     bool gate_enabled;   /* from -machine t8030,ramdisk-read-probe=on; fixed for process lifetime */
     bool registered;     /* base/size known for the current boot attempt */
     uint64_t base;
     uint64_t size;
     uint32_t max_events;
-    uint32_t event_count;
+    uint32_t event_count;        /* detailed (formatted-log) events, capped at max_events */
     bool header_overlap_seen;
     bool header_snapshot_taken;
     int unique_pc_count;
     InfernoRamdiskProbePc unique_pcs[INFERNO_RAMDISK_PROBE_MAX_UNIQUE_PCS];
+
+    InfernoRamdiskHeaderContext header_context;
+
+    /* Block-aware accounting -- continues after event_count hits max_events. */
+    uint8_t block_bitmap[INFERNO_RAMDISK_BITMAP_BYTES];
+    uint64_t total_accesses;     /* unbounded counter, all matching reads ever */
+    uint64_t total_bytes;
+    uint32_t unique_blocks;
+    uint64_t lowest_offset;
+    uint64_t highest_offset;
+    bool have_offset_range;
+    uint32_t first_blocks[32];
+    int first_blocks_count;
+    uint32_t last_blocks[32]; /* ring buffer, oldest overwritten first */
+    int last_blocks_count;
+    int last_blocks_next;
+
+    InfernoHfsxRegion regions[INFERNO_HFSX_REGION_COUNT];
 } InfernoRamdiskProbeState;
 
 extern InfernoRamdiskProbeState inferno_ramdisk_probe;
@@ -50,8 +104,11 @@ void inferno_ramdisk_probe_set_gate(bool enabled);
  * Idempotent: safe to call on every machine reset (t8030_memory_setup runs
  * on every reset, including guest-triggered ones). Updates base/size -- in
  * principle these could shift between boot attempts -- and resets the event
- * counter and unique-PC table for a fresh attempt. Does not touch
- * gate_enabled.
+ * counter, unique-PC table, block bitmap, and region stats for a fresh
+ * attempt. Does not touch gate_enabled. Also (re-)registers the HFSX
+ * special-file regions using offsets established by offline volume-header
+ * analysis (see build-provenance.json) -- these are fixed offsets within the
+ * RAMDisk, not re-parsed at runtime.
  */
 void inferno_ramdisk_probe_register(uint64_t base, uint64_t size, uint32_t max_events);
 
@@ -62,7 +119,8 @@ void inferno_ramdisk_probe_register(uint64_t base, uint64_t size, uint32_t max_e
  */
 bool inferno_ramdisk_probe_active(void);
 
-/* Prints the unique-PC summary table. Called from the machine shutdown path. */
+/* Prints the unique-PC summary, header-context, and HFSX-region reports.
+ * Called from the machine shutdown path. */
 void inferno_ramdisk_probe_report(void);
 
 #endif

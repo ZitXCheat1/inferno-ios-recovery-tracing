@@ -12,6 +12,7 @@
 #include "qemu/error-report.h"
 #include "cpu.h"
 #include "hw/arm/apple-silicon/inferno-pc-probe.h"
+#include "hw/misc/apple-silicon/smc.h"
 
 #define HELPER_H "tcg/helper.h"
 #include "exec/helper-proto.h.inc"
@@ -40,4 +41,28 @@ void helper_inferno_pc_probe_hit(CPUARMState *env, uint32_t idx)
                " unslid_pc=0x%016" PRIx64 " hit=%u/%u label=%s ts_us=%" PRIi64,
                cpu_index, t->runtime_pc, t->unslid_pc, t->hit_count, t->max_hits,
                t->label, (int64_t)g_get_monotonic_time());
+
+    if (t->capture_context && apple_smc_capture_cpu_hook != NULL) {
+        AppleSMCCpuSnapshot snap;
+        int i;
+
+        apple_smc_capture_cpu_hook(cpu_index, &snap);
+        info_report("[PLUGIN-PC-CONTEXT] label=%s pc=0x%016" PRIx64 " sp=0x%016" PRIx64
+                   " pstate=0x%016" PRIx64 " el=%d",
+                   t->label, snap.pc, snap.sp, snap.pstate, snap.el);
+        for (i = 0; i < 31; i++) {
+            info_report("[PLUGIN-PC-CONTEXT] X%d=0x%016" PRIx64, i, snap.x[i]);
+        }
+        if (apple_smc_capture_frame_chain_hook != NULL) {
+            AppleSMCFrameChain chain;
+            apple_smc_capture_frame_chain_hook(cpu_index, &chain);
+            info_report("[PLUGIN-PC-CONTEXT] label=%s frame chain (%d frames):",
+                       t->label, chain.count);
+            for (i = 0; i < chain.count; i++) {
+                info_report("[PLUGIN-PC-CONTEXT]   frame[%d] FP=0x%016" PRIx64
+                           " LR=0x%016" PRIx64,
+                           i, chain.frames[i].fp, chain.frames[i].lr);
+            }
+        }
+    }
 }
