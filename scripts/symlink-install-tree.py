@@ -4,6 +4,7 @@ from pathlib import PurePath
 import errno
 import json
 import os
+import shutil
 import shlex
 import subprocess
 import sys
@@ -30,7 +31,16 @@ for source, dest in json.loads(out).items():
     except BaseException as e:
         if not isinstance(e, OSError) or e.errno != errno.EEXIST:
             if os.name == 'nt':
-                print('Please enable Developer Mode to support soft link '
-                      'without Administrator permission')
+                try:
+                    if not os.path.exists(source):
+                        continue
+                    if os.path.isdir(source):
+                        shutil.copytree(source, bundle_dest, dirs_exist_ok=True)
+                    else:
+                        shutil.copy2(source, bundle_dest)
+                    continue
+                except BaseException:
+                    print('Please enable Developer Mode to support soft link '
+                          'without Administrator permission')
             print(f'error making symbolic link {dest}', file=sys.stderr)
             raise e

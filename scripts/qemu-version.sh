@@ -19,7 +19,6 @@ else
     fullversion="$version"
 fi
 
-cat <<EOF
-#define QEMU_PKGVERSION "$pkgversion"
-#define QEMU_FULL_VERSION "$fullversion"
-EOF
+printf '%s\n' \
+    "#define QEMU_PKGVERSION \"$pkgversion\"" \
+    "#define QEMU_FULL_VERSION \"$fullversion\""
