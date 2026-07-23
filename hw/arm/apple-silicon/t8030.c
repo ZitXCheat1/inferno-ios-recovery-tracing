@@ -56,6 +56,7 @@
 #include "hw/misc/apple-silicon/smc.h"
 #include "hw/misc/apple-silicon/spmi-baseband.h"
 #include "hw/misc/apple-silicon/spmi-pmu.h"
+#include "hw/arm/apple-silicon/inferno-trace.h"
 #include "hw/misc/apple-silicon/tempsensor.h"
 #include "hw/misc/unimp.h"
 #include "hw/nvram/apple_nvram.h"
@@ -73,6 +74,7 @@
 #include "system/runstate.h"
 #include "system/system.h"
 #include "arm-powerctl.h"
+#include "target/arm/internals.h"
 
 #define PROP_VISIT_GETTER_SETTER(_type, _name)                               \
     static void t8030_get_##_name(Object *obj, Visitor *v, const char *name, \
@@ -330,15 +332,20 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
     info->trustcache_addr = vtop_slid(ro_lower) - info->trustcache_size;
     info_report("TrustCache Physical Base: 0x" HWADDR_FMT_plx,
                 info->trustcache_addr);
+    info_report("[INFERNO-BOOT] trustcache load address: 0x" HWADDR_FMT_plx,
+                info->trustcache_addr);
 
     address_space_rw(&address_space_memory, info->trustcache_addr,
                      MEMTXATTRS_UNSPECIFIED, t8030->trustcache,
                      info->trustcache_size, true);
+    info_report("[INFERNO-MEM] trustcache bytes written: %" PRIu64,
+                info->trustcache_size);
 
     info->kern_entry = apple_boot_load_macho(
         t8030->kernel, &address_space_memory,
         apple_dt_get_node(t8030->device_tree, "/chosen/memory-map"),
         g_phys_base + g_phys_slide, g_virt_slide);
+    info_report("[INFERNO-MEM] kernel bytes written (segments relocated to guest RAM)");
 
     info_report("Kernel Virtual Base: 0x%016" VADDR_PRIx, g_virt_base);
     info_report("Kernel Physical Base: 0x" HWADDR_FMT_plx, g_phys_base);
@@ -525,6 +532,10 @@ static void t8030_memory_setup(AppleT8030MachineState *t8030)
 
     nvram =
         APPLE_NVRAM(object_resolve_path_at(NULL, "/machine/peripheral/nvram"));
+    if (nvram == NULL) {
+        info_report("NVRAM not at /machine/peripheral/nvram, searching by type...");
+        nvram = APPLE_NVRAM(object_resolve_path_type("", TYPE_APPLE_NVRAM, NULL));
+    }
     if (nvram == NULL) {
         error_setg(&error_fatal, "Failed to find NVRAM device");
         return;
@@ -2644,6 +2655,208 @@ static void t8030_create_mic_temp_sensor2(AppleT8030MachineState *t8030)
                                  &error_fatal);
 }
 
+static const char *boot_stage_names[] = {
+    "RamdiskArgumentParsed",
+    "Md0Initialized",
+    "FirstRamdiskRead",
+    "HfsxHeaderRead",
+    "HfsxRecognized",
+    "MountrootEntered",
+    "RootMountSucceeded",
+    "LaunchdLookupAttempted",
+    "LaunchdExecAttempted",
+    "Pid1Created",
+    "Pid1FirstInstruction",
+    "RestoredUpdateLookupAttempted",
+    "RestoredUpdateExecAttempted",
+    "RestoredUpdateStarted",
+    "RestoredUpdateMainReached",
+    "HostTriggerWaitEntered",
+    "HostTriggerTimeoutConfigured",
+    "HostTriggerTimeoutExpired",
+    "RestoreRetryPathEntered",
+    "RestoreShutdownPathEntered",
+    "SmcRestRequested",
+};
+
+void apple_boot_stage_reached(AppleBootStageState *state, BootStageId stage,
+                               int cpu, uint64_t pc, int pid,
+                               uint64_t arg, int return_code,
+                               const char *evidence)
+{
+    BootStageRecord *r;
+
+    if (stage < 0 || stage >= BOOT_STAGE_COUNT || state == NULL) {
+        return;
+    }
+
+    r = &state->stages[stage];
+    r->reached = true;
+    r->timestamp_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+    r->cpu = cpu;
+    r->pc = pc;
+    r->pid = pid;
+    r->arg = arg;
+    r->return_code = return_code;
+    r->evidence_source = evidence;
+
+    if ((int)stage > state->highest_stage_reached) {
+        state->highest_stage_reached = (int)stage;
+    }
+
+    info_report("[INFERNO-BOOT] stage %d reached: %s (cpu=%d pc=0x%016" PRIx64
+                " pid=%d evidence=%s)",
+                stage, boot_stage_names[stage], cpu, pc, pid, evidence);
+}
+
+void apple_boot_stage_report(const AppleBootStageState *state)
+{
+    if (state == NULL) {
+        return;
+    }
+
+    info_report("[INFERNO-BOOT] === boot stage report ===");
+    info_report("[INFERNO-BOOT] highest stage reached: %d (%s)",
+                state->highest_stage_reached,
+                state->highest_stage_reached >= 0 &&
+                state->highest_stage_reached < BOOT_STAGE_COUNT
+                    ? boot_stage_names[state->highest_stage_reached]
+                    : "none");
+
+    for (int i = 0; i < BOOT_STAGE_COUNT; i++) {
+        const BootStageRecord *r = &state->stages[i];
+        if (!r->reached) {
+            continue;
+        }
+        info_report("[INFERNO-BOOT]   [%d] %s: cpu=%d pc=0x%016" PRIx64
+                    " pid=%d arg=0x%016" PRIx64 " rc=%d evidence=%s",
+                    i, boot_stage_names[i], r->cpu, r->pc, r->pid,
+                    r->arg, r->return_code,
+                    r->evidence_source ? r->evidence_source : "?");
+    }
+    info_report("[INFERNO-BOOT] === end boot stage report ===");
+}
+
+/*
+ * [INFERNO-RESET] Fires on every qemu_system_shutdown() — i.e. exactly when
+ * shutdown_requested/reset_requested has been finalized by whichever device
+ * called qemu_system_reset_request()/qemu_system_shutdown_request() (Apple
+ * watchdog, SMC MBSE key, generic watchdog framework, host signal, etc). This
+ * is a per-target file with full ARMCPU access, unlike the generic
+ * system/runstate.c that raises this notifier, so this is where the live
+ * per-CPU PC/PSTATE/halted snapshot can be captured safely.
+ */
+static void t8030_shutdown_cpu_snapshot(Notifier *notifier, void *data)
+{
+    ShutdownCause *cause = (ShutdownCause *)data;
+    CPUState *cpu;
+    MachineState *machine = MACHINE(qdev_get_machine());
+    AppleT8030MachineState *t8030 = APPLE_T8030(machine);
+
+    info_report("[INFERNO-RESET] shutdown notifier fired, cause=%s (value=%d)",
+                ShutdownCause_str(*cause), (int)*cause);
+
+    apple_boot_stage_report(&t8030->boot_stages);
+    inferno_trace_report(&g_inferno_trace);
+
+    CPU_FOREACH (cpu) {
+        ARMCPU *arm_cpu = container_of(cpu, ARMCPU, parent_obj);
+        AppleA13State *acpu = container_of(arm_cpu, AppleA13State, parent_obj);
+
+        info_report("[INFERNO-RESET] CPU %u: halted=%d pc=0x%016" PRIx64
+                    " pstate=0x%08x el=%d",
+                    acpu->cpu_id, cpu->halted, (uint64_t)arm_cpu->env.pc,
+                    arm_cpu->env.pstate, arm_current_el(&arm_cpu->env));
+    }
+}
+
+static Notifier t8030_shutdown_notifier = {
+    .notify = t8030_shutdown_cpu_snapshot,
+};
+
+/*
+ * [INFERNO-SMC-RESET] Registered into apple_smc_capture_cpu_hook (declared in
+ * include/hw/misc/apple-silicon/smc.h) so that hw/misc/apple-silicon/smc.c — a
+ * generic, target-agnostic compilation unit with no ARMCPU access of its own — can
+ * obtain a real AArch64 register snapshot for the CPU that performed an MBSE 'rest'
+ * write, synchronously and before qemu_system_reset_request() is called. This runs
+ * strictly earlier than t8030_shutdown_cpu_snapshot above, which only fires once the
+ * shutdown/reset transition has already been finalized.
+ */
+static void t8030_smc_capture_cpu(int cpu_index, AppleSMCCpuSnapshot *out)
+{
+    CPUState *cpu;
+    ARMCPU *arm_cpu;
+
+    memset(out, 0, sizeof(*out));
+
+    cpu = cpu_index >= 0 ? qemu_get_cpu(cpu_index) : NULL;
+    if (cpu == NULL) {
+        return;
+    }
+
+    arm_cpu = container_of(cpu, ARMCPU, parent_obj);
+
+    out->valid = true;
+    out->cpu_index = cpu_index;
+    out->el = arm_current_el(&arm_cpu->env);
+    out->pc = (uint64_t)arm_cpu->env.pc;
+    out->lr = (uint64_t)arm_cpu->env.xregs[30];
+    out->sp = (uint64_t)arm_cpu->env.xregs[31];
+    out->fp = (uint64_t)arm_cpu->env.xregs[29];
+    out->pstate = arm_cpu->env.pstate;
+    for (int i = 0; i < 31; i++) {
+        out->x[i] = (uint64_t)arm_cpu->env.xregs[i];
+    }
+}
+
+void t8030_capture_frame_chain(int cpu_index, AppleSMCFrameChain *chain)
+{
+    CPUState *cpu;
+    ARMCPU *arm_cpu;
+    uint64_t fp;
+    uint64_t prev_fp;
+    uint64_t lr;
+    uint64_t prev_fp_val;
+    uint64_t lr_val;
+
+    memset(chain, 0, sizeof(*chain));
+
+    cpu = cpu_index >= 0 ? qemu_get_cpu(cpu_index) : NULL;
+    if (cpu == NULL) {
+        return;
+    }
+
+    arm_cpu = container_of(cpu, ARMCPU, parent_obj);
+    fp = (uint64_t)arm_cpu->env.xregs[29];
+
+    for (int i = 0; i < APPLE_SMC_MAX_FRAMES; i++) {
+        if (fp == 0 || (fp & 0xF) != 0) {
+            break;
+        }
+
+        if (cpu_memory_rw_debug(cpu, fp, &prev_fp_val, sizeof(prev_fp_val), 0) != 0) {
+            break;
+        }
+        if (cpu_memory_rw_debug(cpu, fp + 8, &lr_val, sizeof(lr_val), 0) != 0) {
+            break;
+        }
+
+        prev_fp = prev_fp_val;
+        lr = lr_val;
+
+        chain->frames[i].fp = fp;
+        chain->frames[i].lr = lr;
+        chain->count = i + 1;
+
+        if (prev_fp <= fp) {
+            break;
+        }
+
+        fp = prev_fp;
+    }
+}
+
 static void t8030_cpu_reset(AppleT8030MachineState *t8030)
 {
     CPUState *cpu;
@@ -2668,11 +2881,18 @@ static void t8030_cpu_reset(AppleT8030MachineState *t8030)
                     OBJECT(cpu), "rvbar",
                     t8030->boot_info.kern_entry & ~0xFFFULL, &error_abort);
                 cpu_reset(cpu);
+                info_report("[INFERNO-CPU] reset completed (cpu_id=%u)",
+                            acpu->cpu_id);
             }
             if (acpu->cpu_id == 0) {
+                info_report("[INFERNO-CPU] initial PC: 0x%016" VADDR_PRIx,
+                            t8030->boot_info.kern_entry);
+                info_report("[INFERNO-CPU] initial SP/boot_args: 0x%016" VADDR_PRIx,
+                            t8030->boot_info.kern_boot_args_addr);
                 arm_set_cpu_on(arm_cpu->mp_affinity,
                                t8030->boot_info.kern_entry,
                                t8030->boot_info.kern_boot_args_addr, 1, true);
+                info_report("[INFERNO-CPU] released (cpu 0 set on)");
             }
         } else {
             if (acpu->cpu_id != A13_MAX_CPU) {
@@ -2733,6 +2953,10 @@ static void t8030_init(MachineState *machine)
     hwaddr *ranges;
 
     t8030 = APPLE_T8030(machine);
+
+    qemu_register_shutdown_notifier(&t8030_shutdown_notifier);
+    apple_smc_capture_cpu_hook = t8030_smc_capture_cpu;
+    apple_smc_capture_frame_chain_hook = t8030_capture_frame_chain;
 
     if ((t8030->sep_fw_filename == NULL) != (t8030->sep_rom_filename == NULL)) {
         error_setg(&error_fatal,
@@ -2977,6 +3201,7 @@ static void t8030_init(MachineState *machine)
                                  "encryption at the moment.");
         return;
 #else
+        info_report("No SEP firmware, falling back to simulated SEP");
         t8030_create_sep_sim(t8030);
 #endif
     }

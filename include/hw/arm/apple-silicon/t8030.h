@@ -35,6 +35,53 @@
 #define APPLE_T8030(obj) \
     OBJECT_CHECK(AppleT8030MachineState, (obj), TYPE_APPLE_T8030)
 
+typedef enum {
+    BOOT_STAGE_RAMDISK_ARGUMENT_PARSED = 0,
+    BOOT_STAGE_MD0_INITIALIZED,
+    BOOT_STAGE_FIRST_RAMDISK_READ,
+    BOOT_STAGE_HFSX_HEADER_READ,
+    BOOT_STAGE_HFSX_RECOGNIZED,
+    BOOT_STAGE_MOUNTROOT_ENTERED,
+    BOOT_STAGE_ROOT_MOUNT_SUCCEEDED,
+    BOOT_STAGE_LAUNCHD_LOOKUP_ATTEMPTED,
+    BOOT_STAGE_LAUNCHD_EXEC_ATTEMPTED,
+    BOOT_STAGE_PID1_CREATED,
+    BOOT_STAGE_PID1_FIRST_INSTRUCTION,
+    BOOT_STAGE_RESTORED_UPDATE_LOOKUP_ATTEMPTED,
+    BOOT_STAGE_RESTORED_UPDATE_EXEC_ATTEMPTED,
+    BOOT_STAGE_RESTORED_UPDATE_STARTED,
+    BOOT_STAGE_RESTORED_UPDATE_MAIN_REACHED,
+    BOOT_STAGE_HOST_TRIGGER_WAIT_ENTERED,
+    BOOT_STAGE_HOST_TRIGGER_TIMEOUT_CONFIGURED,
+    BOOT_STAGE_HOST_TRIGGER_TIMEOUT_EXPIRED,
+    BOOT_STAGE_RESTORE_RETRY_PATH_ENTERED,
+    BOOT_STAGE_RESTORE_SHUTDOWN_PATH_ENTERED,
+    BOOT_STAGE_SMC_REST_REQUESTED,
+    BOOT_STAGE_COUNT,
+} BootStageId;
+
+typedef struct BootStageRecord {
+    bool reached;
+    int64_t timestamp_ns;
+    int cpu;
+    uint64_t pc;
+    int pid;
+    uint64_t arg;
+    int return_code;
+    const char *evidence_source;
+} BootStageRecord;
+
+typedef struct AppleBootStageState {
+    BootStageRecord stages[BOOT_STAGE_COUNT];
+    int highest_stage_reached;
+} AppleBootStageState;
+
+void apple_boot_stage_reached(AppleBootStageState *state, BootStageId stage,
+                               int cpu, uint64_t pc, int pid,
+                               uint64_t arg, int return_code,
+                               const char *evidence);
+void apple_boot_stage_report(const AppleBootStageState *state);
+
 typedef struct {
     MachineClass parent;
 } AppleT8030MachineClass;
@@ -84,6 +131,7 @@ typedef struct {
     char *regulatory_model;
     uint32_t disp_width;
     uint32_t disp_height;
+    AppleBootStageState boot_stages;
 } AppleT8030MachineState;
 
 #endif /* HW_ARM_APPLE_SILICON_T8030_H */
