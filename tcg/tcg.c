@@ -3708,7 +3708,7 @@ static inline void la_set_pref(TCGTemp *ts, TCGRegSet value)
 
 static inline void la_dead_pref(TCGTemp *ts)
 {
-    tcg_debug_assert(ts->state == TS_DEAD);
+    tcg_debug_assert(ts->state & TS_DEAD);
     la_set_pref(ts, 0);
 }
 
