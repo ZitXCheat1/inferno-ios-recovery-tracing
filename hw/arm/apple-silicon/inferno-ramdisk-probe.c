@@ -73,7 +73,11 @@ void inferno_ramdisk_probe_register(uint64_t base, uint64_t size, uint32_t max_e
     memset(inferno_ramdisk_probe.last_blocks, 0, sizeof(inferno_ramdisk_probe.last_blocks));
     inferno_ramdisk_probe.last_blocks_count = 0;
     inferno_ramdisk_probe.last_blocks_next = 0;
-    memset(&inferno_hfsx_dest_probe, 0, sizeof(inferno_hfsx_dest_probe));
+    {
+        bool dest_probe_gate = inferno_hfsx_dest_probe.gate_enabled;
+        memset(&inferno_hfsx_dest_probe, 0, sizeof(inferno_hfsx_dest_probe));
+        inferno_hfsx_dest_probe.gate_enabled = dest_probe_gate;
+    }
 
     for (i = 0; i < INFERNO_HFSX_REGION_COUNT; i++) {
         InfernoHfsxRegion *r = &inferno_ramdisk_probe.regions[i];
@@ -97,8 +101,21 @@ bool inferno_ramdisk_probe_active(void)
     return inferno_ramdisk_probe.gate_enabled && inferno_ramdisk_probe.registered;
 }
 
+void inferno_hfsx_dest_probe_set_gate(bool enabled)
+{
+    inferno_hfsx_dest_probe.gate_enabled = enabled;
+    if (enabled) {
+        info_report("[INFERNO-HFSX-HEADER-READ] gate: enabled (hfsx-destination-load-probe=on) "
+                   "-- broad per-load helper, confirmed capable of causing guest ticket-"
+                   "spinlock timeouts under load; use only when explicitly needed");
+    }
+}
+
 void inferno_hfsx_dest_probe_activate(uint64_t dest_va)
 {
+    if (!inferno_hfsx_dest_probe.gate_enabled) {
+        return;
+    }
     if (inferno_hfsx_dest_probe.active) {
         return; /* first activation wins for this run */
     }
@@ -459,4 +476,72 @@ void inferno_hfsx_recognition_report(void)
                "injection are not independently verifiable booleans in this build for a "
                "target with zero hits -- see [INFERNO-PC-PROBE-COVERAGE] for the full "
                "reasoning)");
+}
+
+/*
+ * [INFERNO-HFSX-CONTROL-FLOW]: bounded report of the frame[4]/frame[5]
+ * decision points this cycle's kernel-control-flow-probe targets. Static
+ * candidate wording corrected per this cycle's explicit instruction: the
+ * validator (0xfffffff00960c640) is "reachable later in the same caller
+ * function, but not observed executing on the current runtime path" --
+ * never "active" or "caller of active validator".
+ */
+void inferno_hfsx_control_flow_report(void)
+{
+    InfernoPcProbeTarget *f4_entry, *f4_check, *f4_validator;
+    InfernoPcProbeTarget *f5_entry, *f5_v1, *f5_adj;
+
+    f4_entry = inferno_pc_probe_find("frame4_entry");
+    f4_check = inferno_pc_probe_find("frame4_post_second_copy_check");
+    f4_validator = inferno_pc_probe_find("frame4_validator_call");
+    f5_entry = inferno_pc_probe_find("frame5_entry");
+    f5_v1 = inferno_pc_probe_find("frame5_validator_call1");
+    f5_adj = inferno_pc_probe_find("frame5_adjacent_fn_call");
+
+    if (f4_entry == NULL && f5_entry == NULL) {
+        info_report("[INFERNO-HFSX-CONTROL-FLOW] kernel-control-flow-probe was not enabled "
+                   "this run (no frame4_entry/frame5_entry targets registered)");
+        return;
+    }
+
+    info_report("[INFERNO-HFSX-CONTROL-FLOW] Frame4Entered: %s",
+               (f4_entry != NULL && f4_entry->hit_count > 0) ? "true" : "false");
+    info_report("[INFERNO-HFSX-CONTROL-FLOW] Frame4SecondCopyCompleted: %s",
+               (f4_check != NULL && f4_check->hit_count > 0) ? "true" : "false");
+    if (f4_check != NULL && f4_check->hit_count > 0 && f4_check->last_snapshot_valid) {
+        info_report("[INFERNO-HFSX-CONTROL-FLOW]   X20 (checked against 0x4442/0x2b48)=0x%016"
+                   PRIx64, f4_check->last_snapshot.x[20]);
+    }
+    info_report("[INFERNO-HFSX-CONTROL-FLOW] Frame4ValidatorCallReached: %s",
+               (f4_validator != NULL && f4_validator->hit_count > 0) ? "true" : "false");
+    if (f4_validator != NULL && f4_validator->hit_count > 0 && f4_validator->last_snapshot_valid) {
+        info_report("[INFERNO-HFSX-CONTROL-FLOW]   X0(header ptr candidate)=0x%016" PRIx64
+                   " first bytes not independently re-read at this hook",
+                   f4_validator->last_snapshot.x[0]);
+    }
+    info_report("[INFERNO-HFSX-CONTROL-FLOW] Frame4ValidatorPathSelected: %s",
+               (f4_validator != NULL && f4_validator->hit_count > 0) ?
+               "true (validator call site reached)" :
+               (f4_check != NULL && f4_check->hit_count > 0) ?
+               "unknown (post-second-copy check reached, validator call not observed -- "
+               "guest either took the 0x4442/0x2b48 mismatch path or the run ended first)" :
+               "unknown (second-copy check not observed)");
+    info_report("[INFERNO-HFSX-CONTROL-FLOW] Frame4EarlyReturnSelected: unknown (no dedicated "
+               "hook on the 0xfffffff00960df20 shared cleanup/return landing pad this cycle)");
+
+    info_report("[INFERNO-HFSX-CONTROL-FLOW] Frame5Entered: %s",
+               (f5_entry != NULL && f5_entry->hit_count > 0) ? "true" : "false");
+    info_report("[INFERNO-HFSX-CONTROL-FLOW] Frame5ValidatorCall1Reached: %s",
+               (f5_v1 != NULL && f5_v1->hit_count > 0) ? "true" : "false");
+    info_report("[INFERNO-HFSX-CONTROL-FLOW] Frame5AdjacentFnCallReached: %s",
+               (f5_adj != NULL && f5_adj->hit_count > 0) ? "true" : "false");
+
+    info_report("[INFERNO-HFSX-CONTROL-FLOW] StaticCandidateClassification: validator "
+               "reachable later in the same caller function, but not observed executing on "
+               "the current runtime path");
+    info_report("[INFERNO-HFSX-CONTROL-FLOW] ValidatorExecution: not observed");
+    info_report("[INFERNO-HFSX-CONTROL-FLOW] ValidatorTBTranslation: unproven");
+    info_report("[INFERNO-HFSX-CONTROL-FLOW] ValidatorHelperInjection: unproven");
+    info_report("[INFERNO-HFSX-CONTROL-FLOW] ValidatorCallSiteReachability: statically "
+               "reachable after the second-copy call, dependent on intervening control flow");
 }

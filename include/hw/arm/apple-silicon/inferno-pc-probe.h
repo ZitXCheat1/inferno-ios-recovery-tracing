@@ -14,7 +14,7 @@
 #include "qemu/osdep.h"
 #include "hw/misc/apple-silicon/smc.h"
 
-#define INFERNO_PC_PROBE_MAX_TARGETS 9
+#define INFERNO_PC_PROBE_MAX_TARGETS 11
 #define INFERNO_PC_PROBE_LABEL_LEN 32
 
 typedef struct InfernoPcProbeTarget {

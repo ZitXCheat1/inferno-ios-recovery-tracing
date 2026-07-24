@@ -119,6 +119,8 @@ typedef struct {
     bool kaslr_off;
     bool force_dfu;
     bool ramdisk_read_probe;
+    bool hfsx_destination_load_probe;
+    bool kernel_control_flow_probe;
     uint32_t board_id;
     uint32_t chip_revision;
     USBTCPRemoteConnType usb_conn_type;

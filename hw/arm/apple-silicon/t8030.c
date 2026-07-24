@@ -380,10 +380,6 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
      * BSD-errno-shaped return value in W22 (0 observed on the success path;
      * 5/6/0x16 on distinct failure paths).
      */
-#define INFERNO_HFSX_PROBE_ENTRY_UNSLID_PC 0xfffffff00960c640ULL
-#define INFERNO_HFSX_SIGNATURE_CMP_UNSLID_PC 0xfffffff00960c7a8ULL
-#define INFERNO_HFSX_SIGNATURE_MATCHED_UNSLID_PC 0xfffffff00960c7bcULL
-#define INFERNO_HFSX_PROBE_RETURN_UNSLID_PC 0xfffffff00960c754ULL
     if (t8030->ramdisk_read_probe) {
         inferno_pc_probe_add(INFERNO_RAMDISK_COPYLOOP_UNSLID_PC, g_virt_slide, 4,
                             "ramdisk_copyloop_entry", true);
@@ -391,14 +387,58 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
                             "ramdisk_store_1", true);
         inferno_pc_probe_add(INFERNO_RAMDISK_STORE2_UNSLID_PC, g_virt_slide, 16,
                             "ramdisk_store_2", true);
-        inferno_pc_probe_add(INFERNO_HFSX_PROBE_ENTRY_UNSLID_PC, g_virt_slide, 4,
-                            "hfsx_probe_entry", true);
-        inferno_pc_probe_add(INFERNO_HFSX_SIGNATURE_CMP_UNSLID_PC, g_virt_slide, 4,
-                            "hfsx_signature_cmp", true);
-        inferno_pc_probe_add(INFERNO_HFSX_SIGNATURE_MATCHED_UNSLID_PC, g_virt_slide, 4,
-                            "hfsx_signature_matched", true);
-        inferno_pc_probe_add(INFERNO_HFSX_PROBE_RETURN_UNSLID_PC, g_virt_slide, 4,
-                            "hfsx_probe_return", true);
+    }
+
+    /*
+     * [INFERNO-HFSX-CONTROL-FLOW] This cycle: replaces the previous cycle's
+     * hfsx_probe_entry/signature_cmp/signature_matched/probe_return hooks
+     * (all directly on 0xfffffff00960c640, which never fired in two
+     * independent runs) with hooks at frame[4]'s and frame[5]'s own
+     * decision points -- found by fully disassembling both functions this
+     * cycle. All still exact-PC, bounded, capture_context=true; none of
+     * this is a per-load helper, so it is deliberately NOT gated by
+     * ramdisk-read-probe -- this is exactly the low-overhead
+     * kernel-control-flow-probe profile the task asks for.
+     *
+     * frame[4] = 0xfffffff00960dd2c-0xfffffff00960edb4 (the function whose
+     * captured LR, 0x3a8, sits before all its calls into the validator).
+     * frame4_post_second_copy_check sits at the ldrh that reads the
+     * SECOND copy's destination register (x20) for a 0x4442/0x2b48 check
+     * whose relationship to the just-copied buffer could not be resolved
+     * statically (too much intervening code between the copy at 0xe13c and
+     * this check at 0xe478 to prove x20 is unchanged by hand) -- this hook
+     * lets a live run answer it directly by capturing X20 itself.
+     */
+#define INFERNO_FRAME4_ENTRY_UNSLID_PC 0xfffffff00960dd2cULL
+#define INFERNO_FRAME4_POST_SECOND_COPY_CHECK_UNSLID_PC 0xfffffff00960e478ULL
+#define INFERNO_FRAME4_VALIDATOR_CALL_UNSLID_PC 0xfffffff00960ec5cULL
+    /*
+     * frame[5] = 0xfffffff00960fd80-0xfffffff009610510 (contains the
+     * captured LR 0xa4, before both of its own direct calls into the
+     * validator). frame5_adjacent_fn_call hooks the call to the function
+     * immediately after frame[5] (0xfffffff009610510) reached via the
+     * cbz-guarded "has real content" branch at 0xfe98 -- that adjacent
+     * function was independently found to reference the same 0x2b48/0x5848
+     * signature constants in the prior cycle's whole-section scan, making
+     * it a second real candidate path into signature validation distinct
+     * from the two direct 0x960c640 call sites.
+     */
+#define INFERNO_FRAME5_ENTRY_UNSLID_PC 0xfffffff00960fd80ULL
+#define INFERNO_FRAME5_VALIDATOR_CALL1_UNSLID_PC 0xfffffff009610000ULL
+#define INFERNO_FRAME5_ADJACENT_FN_CALL_UNSLID_PC 0xfffffff00960ff1cULL
+    if (t8030->kernel_control_flow_probe) {
+        inferno_pc_probe_add(INFERNO_FRAME4_ENTRY_UNSLID_PC, g_virt_slide, 4,
+                            "frame4_entry", true);
+        inferno_pc_probe_add(INFERNO_FRAME4_POST_SECOND_COPY_CHECK_UNSLID_PC, g_virt_slide, 4,
+                            "frame4_post_second_copy_check", true);
+        inferno_pc_probe_add(INFERNO_FRAME4_VALIDATOR_CALL_UNSLID_PC, g_virt_slide, 4,
+                            "frame4_validator_call", true);
+        inferno_pc_probe_add(INFERNO_FRAME5_ENTRY_UNSLID_PC, g_virt_slide, 4,
+                            "frame5_entry", true);
+        inferno_pc_probe_add(INFERNO_FRAME5_VALIDATOR_CALL1_UNSLID_PC, g_virt_slide, 4,
+                            "frame5_validator_call1", true);
+        inferno_pc_probe_add(INFERNO_FRAME5_ADJACENT_FN_CALL_UNSLID_PC, g_virt_slide, 4,
+                            "frame5_adjacent_fn_call", true);
     }
 
     g_phys_base = DRAM_BASE;
@@ -446,6 +486,7 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
          * on every reset, including guest-triggered ones.
          */
         inferno_ramdisk_probe_set_gate(t8030->ramdisk_read_probe);
+        inferno_hfsx_dest_probe_set_gate(t8030->hfsx_destination_load_probe);
         inferno_ramdisk_probe_register(info->ramdisk_addr, info->ramdisk_size,
                                        INFERNO_RAMDISK_PROBE_MAX_EVENTS);
     }
@@ -2847,6 +2888,7 @@ static void t8030_shutdown_cpu_snapshot(Notifier *notifier, void *data)
     inferno_mount_stage_report();
     inferno_pc_probe_coverage_report();
     inferno_hfsx_recognition_report();
+    inferno_hfsx_control_flow_report();
     inferno_trace_report(&g_inferno_trace);
 
     CPU_FOREACH (cpu) {
@@ -3416,6 +3458,8 @@ PROP_VISIT_GETTER_SETTER(uint64, ecid);
 PROP_GETTER_SETTER(bool, kaslr_off);
 PROP_GETTER_SETTER(bool, force_dfu);
 PROP_GETTER_SETTER(bool, ramdisk_read_probe);
+PROP_GETTER_SETTER(bool, hfsx_destination_load_probe);
+PROP_GETTER_SETTER(bool, kernel_control_flow_probe);
 PROP_GETTER_SETTER(int, usb_conn_type);
 PROP_STR_GETTER_SETTER(trustcache_filename);
 PROP_STR_GETTER_SETTER(ticket_filename);
@@ -3489,6 +3533,23 @@ static void t8030_class_init(ObjectClass *klass, const void *data)
     object_class_property_add_bool(klass, "ramdisk-read-probe",
                                    t8030_get_ramdisk_read_probe,
                                    t8030_set_ramdisk_read_probe);
+    /*
+     * [INFERNO-HFSX-CONTROL-FLOW] Separated from ramdisk-read-probe this
+     * cycle: this is the broad per-load destination-buffer helper (a real,
+     * confirmed cause of guest ticket-spinlock timeouts under load). Off by
+     * default and no longer implied by ramdisk-read-probe=on.
+     */
+    object_class_property_add_bool(klass, "hfsx-destination-load-probe",
+                                   t8030_get_hfsx_destination_load_probe,
+                                   t8030_set_hfsx_destination_load_probe);
+    /*
+     * Low-overhead profile: only bounded exact-PC hooks (never a helper on
+     * every translated load), for tracing frame-4/frame-5 control flow
+     * around the HFSX validator without the broad probe's overhead.
+     */
+    object_class_property_add_bool(klass, "kernel-control-flow-probe",
+                                   t8030_get_kernel_control_flow_probe,
+                                   t8030_set_kernel_control_flow_probe);
     object_class_property_set_description(klass, "force-dfu", "Force DFU");
     object_class_property_add_enum(
         klass, "usb-conn-type", "USBTCPRemoteConnType",

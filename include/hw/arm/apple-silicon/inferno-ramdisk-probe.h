@@ -74,6 +74,12 @@ typedef struct InfernoRamdiskHeaderContext {
  * separately from who wrote it.
  */
 typedef struct InfernoHfsxDestProbeState {
+    /* gate_enabled: from -machine t8030,hfsx-destination-load-probe=on.
+     * Off by default and, since this cycle, no longer implied by
+     * ramdisk-read-probe=on -- this is the broad per-load helper confirmed
+     * (via A/B testing) to cause guest ticket-spinlock timeouts under load,
+     * so it must be opted into explicitly and separately. */
+    bool gate_enabled;
     bool active;
     uint64_t dest_va;
     uint32_t event_count;
@@ -92,9 +98,13 @@ typedef struct InfernoHfsxDestProbeState {
 
 extern InfernoHfsxDestProbeState inferno_hfsx_dest_probe;
 
+/* Set once from the -machine hfsx-destination-load-probe property. */
+void inferno_hfsx_dest_probe_set_gate(bool enabled);
+
 /* Called once the VolumeHeader copy's destination VA is known (from inside
  * the RAMDisk-read helper, at the point the header-region context is
- * captured). Idempotent: only the first call in a run has any effect. */
+ * captured). No-op unless gate_enabled. Idempotent: only the first call in
+ * a run has any effect. */
 void inferno_hfsx_dest_probe_activate(uint64_t dest_va);
 
 typedef struct InfernoHfsxRegion {
@@ -191,5 +201,10 @@ void inferno_pc_probe_coverage_report(void);
  * coverage into the fields the task requires. Called from the machine
  * shutdown path. */
 void inferno_hfsx_recognition_report(void);
+
+/* [INFERNO-HFSX-CONTROL-FLOW]: frame[4]/frame[5] decision-point report
+ * built from this cycle's kernel-control-flow-probe targets. Called from
+ * the machine shutdown path. */
+void inferno_hfsx_control_flow_report(void);
 
 #endif
