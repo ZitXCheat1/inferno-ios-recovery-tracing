@@ -207,4 +207,8 @@ void inferno_hfsx_recognition_report(void);
  * the machine shutdown path. */
 void inferno_hfsx_control_flow_report(void);
 
+/* [INFERNO-HFSX-TO-SMC]: correlates the last observed HFS control-flow
+ * event with the guest SMC reset timestamp. */
+void inferno_hfsx_to_smc_report(int64_t reset_ts_us);
+
 #endif

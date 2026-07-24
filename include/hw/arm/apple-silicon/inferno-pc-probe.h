@@ -14,8 +14,41 @@
 #include "qemu/osdep.h"
 #include "hw/misc/apple-silicon/smc.h"
 
-#define INFERNO_PC_PROBE_MAX_TARGETS 11
-#define INFERNO_PC_PROBE_LABEL_LEN 32
+/* 29 targets are registered by the kernel-control-flow-probe profile
+ * (1 mailbox + 12 frame-4 + 11 frame-5 + 5 validator). Sized with headroom
+ * so a future addition does not silently hit the cap -- exceeding it only
+ * warns and drops, which previously cost a wasted boot. */
+#define INFERNO_PC_PROBE_MAX_TARGETS 40
+#define INFERNO_PC_PROBE_LABEL_LEN 40
+#define INFERNO_PC_PROBE_MAX_RECORDS 2
+
+/*
+ * One bounded per-hit record. Deliberately stores raw values only -- the
+ * TCG helper performs NO formatted printing; everything is rendered from
+ * these records during the shutdown report.
+ *
+ * NZCV caveat: ARM TCG keeps the condition flags in env->NF/ZF/CF/VF and
+ * does NOT keep env->pstate's NZCV bits in sync at arbitrary mid-execution
+ * points, so the pstate captured here has STALE NZCV. Branch direction is
+ * therefore never inferred from flags -- instead both successors of each
+ * decisive branch are hooked, so the direction is proven by which target
+ * actually fires. The register operands that feed each comparison (which
+ * ARE reliable, being ordinary xregs) are captured for corroboration.
+ */
+typedef struct InfernoPcProbeRecord {
+    bool valid;
+    int cpu_index;
+    int64_t timestamp_us;
+    AppleSMCCpuSnapshot cpu;
+    bool frame_chain_valid;
+    AppleSMCFrameChain frame_chain;
+    /* Optional single guest-memory probe, resolved in the helper via
+     * cpu_memory_rw_debug (read-only, same API already used for the
+     * frame-chain walk). Used for e.g. [X20+0x7c]. */
+    bool mem_probe_valid;
+    uint64_t mem_probe_addr;
+    uint64_t mem_probe_value;
+} InfernoPcProbeRecord;
 
 typedef struct InfernoPcProbeTarget {
     uint64_t runtime_pc;
@@ -23,17 +56,20 @@ typedef struct InfernoPcProbeTarget {
     uint32_t max_hits;
     uint32_t hit_count;
     bool enabled;
-    /* When true, the helper also does a full X0-X30/frame-chain capture via
-     * the existing apple_smc_capture_cpu_hook/apple_smc_capture_frame_chain_hook
-     * (same reuse as the RAMDisk header-context capture) and logs it. When
-     * false (the original mailbox_helper behavior), only the lightweight
-     * vcpu/pc/hit line is logged -- unchanged from the prior cycle. */
+    /* When true, the helper additionally captures a full X0-X30 snapshot
+     * via apple_smc_capture_cpu_hook. */
     bool capture_context;
-    /* Populated only when capture_context is true: the most recent hit's
-     * register snapshot, for cheap structured lookups (e.g. a shutdown
-     * report reading X22) without re-parsing log text. */
-    bool last_snapshot_valid;
-    AppleSMCCpuSnapshot last_snapshot;
+    /* When true, also walk a bounded frame chain (only set for entry /
+     * validator-call / selected-return targets, never for plain branch
+     * observation points -- per the requirement not to capture a frame
+     * chain at every branch). */
+    bool capture_frame_chain;
+    /* When non-zero, the helper reads 8 bytes from
+     * (x[mem_probe_base_reg] + mem_probe_offset) into the record. */
+    int mem_probe_base_reg; /* -1 = disabled */
+    int64_t mem_probe_offset;
+    /* Bounded per-hit records; printed at shutdown, never from the helper. */
+    InfernoPcProbeRecord records[INFERNO_PC_PROBE_MAX_RECORDS];
     char label[INFERNO_PC_PROBE_LABEL_LEN];
 } InfernoPcProbeTarget;
 
@@ -50,6 +86,14 @@ extern int inferno_pc_probe_count;
 void inferno_pc_probe_add(uint64_t unslid_pc, uint64_t slide, uint32_t max_hits,
                           const char *label, bool capture_context);
 
+/* Extended registration: adds bounded frame-chain capture and/or a single
+ * guest-memory read at (x[base_reg] + offset). base_reg < 0 disables the
+ * memory probe. */
+void inferno_pc_probe_add_ex(uint64_t unslid_pc, uint64_t slide, uint32_t max_hits,
+                             const char *label, bool capture_context,
+                             bool capture_frame_chain,
+                             int mem_probe_base_reg, int64_t mem_probe_offset);
+
 /*
  * Translation-time lookup only. Returns the target index if `pc` exactly
  * matches an enabled target, or -1 otherwise. O(INFERNO_PC_PROBE_MAX_TARGETS).
@@ -61,5 +105,22 @@ int inferno_pc_probe_match(uint64_t pc);
 /* Looks up a registered target by label. Returns NULL if not found or not
  * yet registered. Safe to call from a shutdown/report path. */
 InfernoPcProbeTarget *inferno_pc_probe_find(const char *label);
+
+/* Convenience accessor for the first stored hit's register snapshot.
+ * Returns NULL when the target never fired or captured no context. */
+static inline const AppleSMCCpuSnapshot *
+inferno_pc_probe_first_snapshot(const InfernoPcProbeTarget *t)
+{
+    if (t == NULL || !t->records[0].valid || !t->records[0].cpu.valid) {
+        return NULL;
+    }
+    return &t->records[0].cpu;
+}
+
+/* True iff the target fired at least once this run. */
+static inline bool inferno_pc_probe_hit(const InfernoPcProbeTarget *t)
+{
+    return t != NULL && t->hit_count > 0;
+}
 
 #endif

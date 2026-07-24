@@ -314,21 +314,27 @@ void inferno_mount_stage_report(void)
     probe_entered = entry != NULL && entry->hit_count > 0;
     sig_observed = cmp != NULL && cmp->hit_count > 0;
     sig_accepted = matched != NULL && matched->hit_count > 0;
-    if (ret != NULL && ret->hit_count > 0 && ret->last_snapshot_valid) {
-        /* W22 is copied into X0 at the shared return point this PC sits at
-         * (mov x0, x22 immediately follows in the disassembly); X22 itself
-         * already holds the return value at the moment this hook fires. */
-        probe_return = (int64_t)(int32_t)ret->last_snapshot.x[22];
-        have_return = true;
+    {
+        const AppleSMCCpuSnapshot *s = inferno_pc_probe_first_snapshot(ret);
+        if (s != NULL) {
+            /* W22 is copied into X0 at the shared return point this PC sits
+             * at (mov x0, x22 immediately follows in the disassembly); X22
+             * itself already holds the return value when this hook fires. */
+            probe_return = (int64_t)(int32_t)s->x[22];
+            have_return = true;
+        }
     }
 
     info_report("[INFERNO-MOUNT-STAGES] HfsxProbeEntered: %s",
                probe_entered ? "true" : "false");
     info_report("[INFERNO-MOUNT-STAGES] HfsxSignatureObserved: %s",
                sig_observed ? "true" : "false");
-    if (sig_observed && cmp->last_snapshot_valid) {
-        info_report("[INFERNO-MOUNT-STAGES]   observed X8 (byte-swapped signature)=0x%016"
-                   PRIx64, cmp->last_snapshot.x[8]);
+    {
+        const AppleSMCCpuSnapshot *s = inferno_pc_probe_first_snapshot(cmp);
+        if (s != NULL) {
+            info_report("[INFERNO-MOUNT-STAGES]   observed X8 (byte-swapped signature)=0x%016"
+                       PRIx64, s->x[8]);
+        }
     }
     info_report("[INFERNO-MOUNT-STAGES] HfsxSignatureAccepted: %s",
                sig_accepted ? "true" : "false");
@@ -452,11 +458,13 @@ void inferno_hfsx_recognition_report(void)
                matched != NULL && matched->hit_count > 0 ? "true" : "false (not observed)");
     info_report("[INFERNO-HFSX-RECOGNITION] FailureBranchTaken: unknown (no failure-branch "
                "hook was registered this cycle -- only entry/cmp/success/return)");
-    if (ret != NULL && ret->hit_count > 0 && ret->last_snapshot_valid) {
-        info_report("[INFERNO-HFSX-RECOGNITION] ProbeReturn: %d",
-                   (int32_t)ret->last_snapshot.x[22]);
-    } else {
-        info_report("[INFERNO-HFSX-RECOGNITION] ProbeReturn: not captured");
+    {
+        const AppleSMCCpuSnapshot *s = inferno_pc_probe_first_snapshot(ret);
+        if (s != NULL) {
+            info_report("[INFERNO-HFSX-RECOGNITION] ProbeReturn: %d", (int32_t)s->x[22]);
+        } else {
+            info_report("[INFERNO-HFSX-RECOGNITION] ProbeReturn: not captured");
+        }
     }
     info_report("[INFERNO-HFSX-RECOGNITION] HfsxAccepted: unknown (not inferred from "
                "Catalog/Attributes reads per explicit instruction)");
@@ -478,70 +486,382 @@ void inferno_hfsx_recognition_report(void)
                "reasoning)");
 }
 
-/*
- * [INFERNO-HFSX-CONTROL-FLOW]: bounded report of the frame[4]/frame[5]
- * decision points this cycle's kernel-control-flow-probe targets. Static
- * candidate wording corrected per this cycle's explicit instruction: the
- * validator (0xfffffff00960c640) is "reachable later in the same caller
- * function, but not observed executing on the current runtime path" --
- * never "active" or "caller of active validator".
- */
+
+/* ------------------------------------------------------------------ */
+/* Frame-4 / Frame-5 control-flow tracing                              */
+/*                                                                     */
+/* Design note on branch direction: ARM TCG keeps NZCV in              */
+/* env->NF/ZF/CF/VF and does NOT keep env->pstate NZCV bits in sync    */
+/* mid-execution, so flags read from a captured snapshot are STALE and */
+/* are never used here to decide which way a branch went. Instead BOTH */
+/* successors of each decisive branch carry their own exact-PC hook,   */
+/* so the taken direction is proven by which hook actually fired. The  */
+/* register operands feeding each comparison are captured purely as    */
+/* corroborating evidence.                                             */
+/* ------------------------------------------------------------------ */
+
+static void inferno_report_target(const char *tag, const char *field,
+                                  const char *label)
+{
+    InfernoPcProbeTarget *t = inferno_pc_probe_find(label);
+    const AppleSMCCpuSnapshot *s;
+    int i;
+
+    if (t == NULL) {
+        info_report("%s %s: target %s NOT REGISTERED this run", tag, field, label);
+        return;
+    }
+    info_report("%s %s: %s (hits=%u/%u unslid=0x%016" PRIx64 " runtime=0x%016" PRIx64 ")",
+               tag, field, t->hit_count > 0 ? "REACHED" : "not reached",
+               t->hit_count, t->max_hits, t->unslid_pc, t->runtime_pc);
+
+    s = inferno_pc_probe_first_snapshot(t);
+    if (s == NULL) {
+        return;
+    }
+    info_report("%s   %s cpu=%d pc=0x%016" PRIx64 " sp=0x%016" PRIx64
+               " W0=0x%08x W20=0x%08x W22=0x%08x W23=0x%08x W25=0x%08x",
+               tag, label, s->cpu_index, s->pc, s->sp,
+               (uint32_t)s->x[0], (uint32_t)s->x[20], (uint32_t)s->x[22],
+               (uint32_t)s->x[23], (uint32_t)s->x[25]);
+    info_report("%s   %s X0=0x%016" PRIx64 " X8=0x%016" PRIx64 " X19=0x%016" PRIx64
+               " X20=0x%016" PRIx64 " X23=0x%016" PRIx64 " LR=0x%016" PRIx64,
+               tag, label, s->x[0], s->x[8], s->x[19], s->x[20], s->x[23], s->x[30]);
+
+    if (t->records[0].mem_probe_valid) {
+        info_report("%s   %s mem[0x%016" PRIx64 "]=0x%016" PRIx64 " (low16=0x%04x)",
+                   tag, label, t->records[0].mem_probe_addr,
+                   t->records[0].mem_probe_value,
+                   (uint32_t)(t->records[0].mem_probe_value & 0xffff));
+    } else if (t->mem_probe_base_reg >= 0) {
+        info_report("%s   %s mem probe at 0x%016" PRIx64 " UNREADABLE",
+                   tag, label, t->records[0].mem_probe_addr);
+    }
+    if (t->records[0].frame_chain_valid) {
+        for (i = 0; i < t->records[0].frame_chain.count; i++) {
+            info_report("%s   %s frame[%d] FP=0x%016" PRIx64 " LR=0x%016" PRIx64,
+                       tag, label, i,
+                       t->records[0].frame_chain.frames[i].fp,
+                       t->records[0].frame_chain.frames[i].lr);
+        }
+    }
+}
+
 void inferno_hfsx_control_flow_report(void)
 {
-    InfernoPcProbeTarget *f4_entry, *f4_check, *f4_validator;
-    InfernoPcProbeTarget *f5_entry, *f5_v1, *f5_adj;
-
-    f4_entry = inferno_pc_probe_find("frame4_entry");
-    f4_check = inferno_pc_probe_find("frame4_post_second_copy_check");
-    f4_validator = inferno_pc_probe_find("frame4_validator_call");
-    f5_entry = inferno_pc_probe_find("frame5_entry");
-    f5_v1 = inferno_pc_probe_find("frame5_validator_call1");
-    f5_adj = inferno_pc_probe_find("frame5_adjacent_fn_call");
+    InfernoPcProbeTarget *f4_entry = inferno_pc_probe_find("f4_entry");
+    InfernoPcProbeTarget *f5_entry = inferno_pc_probe_find("f5_entry");
+    InfernoPcProbeTarget *t;
+    const AppleSMCCpuSnapshot *s;
 
     if (f4_entry == NULL && f5_entry == NULL) {
-        info_report("[INFERNO-HFSX-CONTROL-FLOW] kernel-control-flow-probe was not enabled "
-                   "this run (no frame4_entry/frame5_entry targets registered)");
+        info_report("[INFERNO-HFSX-FRAME4] kernel-control-flow-probe not enabled this run");
         return;
     }
 
-    info_report("[INFERNO-HFSX-CONTROL-FLOW] Frame4Entered: %s",
-               (f4_entry != NULL && f4_entry->hit_count > 0) ? "true" : "false");
-    info_report("[INFERNO-HFSX-CONTROL-FLOW] Frame4SecondCopyCompleted: %s",
-               (f4_check != NULL && f4_check->hit_count > 0) ? "true" : "false");
-    if (f4_check != NULL && f4_check->hit_count > 0 && f4_check->last_snapshot_valid) {
-        info_report("[INFERNO-HFSX-CONTROL-FLOW]   X20 (checked against 0x4442/0x2b48)=0x%016"
-                   PRIx64, f4_check->last_snapshot.x[20]);
-    }
-    info_report("[INFERNO-HFSX-CONTROL-FLOW] Frame4ValidatorCallReached: %s",
-               (f4_validator != NULL && f4_validator->hit_count > 0) ? "true" : "false");
-    if (f4_validator != NULL && f4_validator->hit_count > 0 && f4_validator->last_snapshot_valid) {
-        info_report("[INFERNO-HFSX-CONTROL-FLOW]   X0(header ptr candidate)=0x%016" PRIx64
-                   " first bytes not independently re-read at this hook",
-                   f4_validator->last_snapshot.x[0]);
-    }
-    info_report("[INFERNO-HFSX-CONTROL-FLOW] Frame4ValidatorPathSelected: %s",
-               (f4_validator != NULL && f4_validator->hit_count > 0) ?
-               "true (validator call site reached)" :
-               (f4_check != NULL && f4_check->hit_count > 0) ?
-               "unknown (post-second-copy check reached, validator call not observed -- "
-               "guest either took the 0x4442/0x2b48 mismatch path or the run ended first)" :
-               "unknown (second-copy check not observed)");
-    info_report("[INFERNO-HFSX-CONTROL-FLOW] Frame4EarlyReturnSelected: unknown (no dedicated "
-               "hook on the 0xfffffff00960df20 shared cleanup/return landing pad this cycle)");
+    /* ---------------- Frame 4 ---------------- */
+    info_report("[INFERNO-HFSX-FRAME4] === frame-4 trace "
+               "(0xfffffff00960dd2c-0xfffffff00960edb4) ===");
+    inferno_report_target("[INFERNO-HFSX-FRAME4]", "entered", "f4_entry");
+    inferno_report_target("[INFERNO-HFSX-FRAME4]", "second_copy_reached", "f4_second_copy");
+    inferno_report_target("[INFERNO-HFSX-FRAME4]", "second_copy_completed", "f4_after_copy");
+    inferno_report_target("[INFERNO-HFSX-FRAME4]", "check_4442_reached", "f4_chk4442");
+    inferno_report_target("[INFERNO-HFSX-FRAME4]", "gate_w25_reached", "f4_gate_w25");
+    inferno_report_target("[INFERNO-HFSX-FRAME4]", "field_7c_read", "f4_field7c");
+    inferno_report_target("[INFERNO-HFSX-FRAME4]", "path_4442_ne", "f4_path_4442ne");
+    inferno_report_target("[INFERNO-HFSX-FRAME4]", "path_2b48_eq", "f4_path_2b48eq");
+    inferno_report_target("[INFERNO-HFSX-FRAME4]", "error_block_0xe49c", "f4_err_e49c");
+    inferno_report_target("[INFERNO-HFSX-FRAME4]", "alt_validator_dispatch", "f4_alt_dispatch");
+    inferno_report_target("[INFERNO-HFSX-FRAME4]", "pre_validator_tbnz_0xec40",
+                          "f4_pre_validator_tbnz");
+    inferno_report_target("[INFERNO-HFSX-FRAME4]", "bypass_block_0xec60", "f4_bypass_ec60");
+    inferno_report_target("[INFERNO-HFSX-FRAME4]", "validator_call", "f4_validator_call");
+    inferno_report_target("[INFERNO-HFSX-FRAME4]", "landing_pad_0xdf20", "f4_landing_df20");
+    inferno_report_target("[INFERNO-HFSX-FRAME4]", "normal_return", "f4_return");
 
-    info_report("[INFERNO-HFSX-CONTROL-FLOW] Frame5Entered: %s",
-               (f5_entry != NULL && f5_entry->hit_count > 0) ? "true" : "false");
-    info_report("[INFERNO-HFSX-CONTROL-FLOW] Frame5ValidatorCall1Reached: %s",
-               (f5_v1 != NULL && f5_v1->hit_count > 0) ? "true" : "false");
-    info_report("[INFERNO-HFSX-CONTROL-FLOW] Frame5AdjacentFnCallReached: %s",
-               (f5_adj != NULL && f5_adj->hit_count > 0) ? "true" : "false");
+    {
+        bool entered = inferno_pc_probe_hit(inferno_pc_probe_find("f4_entry"));
+        bool copied = inferno_pc_probe_hit(inferno_pc_probe_find("f4_after_copy"));
+        bool gate = inferno_pc_probe_hit(inferno_pc_probe_find("f4_gate_w25"));
+        bool ne4442 = inferno_pc_probe_hit(inferno_pc_probe_find("f4_path_4442ne"));
+        bool eq2b48 = inferno_pc_probe_hit(inferno_pc_probe_find("f4_path_2b48eq"));
+        bool err = inferno_pc_probe_hit(inferno_pc_probe_find("f4_err_e49c"));
+        bool val = inferno_pc_probe_hit(inferno_pc_probe_find("f4_validator_call"));
+        bool pad = inferno_pc_probe_hit(inferno_pc_probe_find("f4_landing_df20"));
+        bool ret = inferno_pc_probe_hit(inferno_pc_probe_find("f4_return"));
+        const char *cls;
 
-    info_report("[INFERNO-HFSX-CONTROL-FLOW] StaticCandidateClassification: validator "
-               "reachable later in the same caller function, but not observed executing on "
-               "the current runtime path");
-    info_report("[INFERNO-HFSX-CONTROL-FLOW] ValidatorExecution: not observed");
-    info_report("[INFERNO-HFSX-CONTROL-FLOW] ValidatorTBTranslation: unproven");
-    info_report("[INFERNO-HFSX-CONTROL-FLOW] ValidatorHelperInjection: unproven");
-    info_report("[INFERNO-HFSX-CONTROL-FLOW] ValidatorCallSiteReachability: statically "
-               "reachable after the second-copy call, dependent on intervening control flow");
+        bool bypass = inferno_pc_probe_hit(inferno_pc_probe_find("f4_bypass_ec60"));
+        bool alt = inferno_pc_probe_hit(inferno_pc_probe_find("f4_alt_dispatch"));
+
+        if (!entered) {
+            cls = "frame-4 never entered";
+        } else if (val) {
+            cls = "frame 4 REACHES the known validator (0xfffffff00960c640)";
+        } else if (bypass) {
+            cls = "frame 4 DISPATCHES TO THE ALTERNATE VALIDATOR "
+                  "(0xfffffff00961d8d8, via 0xe554) and then BRANCHES AROUND the known "
+                  "validator: the tbnz at 0xfffffff00960ec50 is taken to 0xfffffff00960ec60, "
+                  "which jumps straight to the return block, skipping the bl at 0xec5c";
+        } else if (alt) {
+            cls = "frame 4 dispatched to the alternate validator (0xfffffff00961d8d8); "
+                  "known-validator bypass block not observed";
+        } else if (err) {
+            cls = "frame 4 branches around validator via the 0xe49c error block "
+                  "(w28=0x16), then to the 0xdf20 landing pad";
+        } else if (pad) {
+            cls = "frame 4 reached the 0xdf20 cleanup/landing pad without the 0xe49c "
+                  "error block -- an earlier error/early-return path";
+        } else if (copied) {
+            cls = "frame 4 completed the second copy but neither validator nor a captured "
+                  "return point was observed -- path unresolved past the copy";
+        } else {
+            cls = "frame 4 entered but second copy not observed";
+        }
+        info_report("[INFERNO-HFSX-FRAME4] path_classification: %s", cls);
+        info_report("[INFERNO-HFSX-FRAME4] flags: entered=%d copied=%d gate_w25=%d "
+                   "path_4442ne=%d path_2b48eq=%d err_e49c=%d validator=%d pad=%d ret=%d",
+                   entered, copied, gate, ne4442, eq2b48, err, val, pad, ret);
+
+        t = inferno_pc_probe_find("f4_return");
+        s = inferno_pc_probe_first_snapshot(t);
+        if (s != NULL) {
+            /*
+             * IMPORTANT: the hook sits ON 0xdfac, whose first instruction is
+             * "mov x0, x28". The helper therefore samples registers BEFORE
+             * that executes, so x[0] here is the pre-return value and is NOT
+             * the function result -- x[28] is. Reported accordingly rather
+             * than mislabelling x[0].
+             */
+            info_report("[INFERNO-HFSX-FRAME4] return_value(X28, moved into X0 by the "
+                       "instruction this hook precedes)=0x%016" PRIx64 " (w=0x%08x)",
+                       s->x[28], (uint32_t)s->x[28]);
+            info_report("[INFERNO-HFSX-FRAME4] x0_before_mov (NOT the return value)=0x%016"
+                       PRIx64 " W22=0x%08x W23=0x%08x",
+                       s->x[0], (uint32_t)s->x[22], (uint32_t)s->x[23]);
+        } else {
+            info_report("[INFERNO-HFSX-FRAME4] return values: not captured "
+                       "(normal-return hook did not fire)");
+        }
+    }
+
+    /* ---------------- Frame 5 ---------------- */
+    info_report("[INFERNO-HFSX-FRAME5] === frame-5 trace "
+               "(0xfffffff00960fd80-0xfffffff009610510) ===");
+    inferno_report_target("[INFERNO-HFSX-FRAME5]", "entered", "f5_entry");
+    inferno_report_target("[INFERNO-HFSX-FRAME5]", "tbnz_w23_bit16_decision", "f5_tbnz_b16");
+    inferno_report_target("[INFERNO-HFSX-FRAME5]", "tbnz_b16_TAKEN_validator_side",
+                          "f5_b16_taken");
+    inferno_report_target("[INFERNO-HFSX-FRAME5]", "tbnz_b16_FALLTHROUGH_frame4_side",
+                          "f5_b16_fall");
+    inferno_report_target("[INFERNO-HFSX-FRAME5]", "cbz_w0_after_frame4", "f5_cbz_w0");
+    inferno_report_target("[INFERNO-HFSX-FRAME5]", "cbz_w0_TAKEN_0xff3c", "f5_cbz_taken");
+    inferno_report_target("[INFERNO-HFSX-FRAME5]", "cbz_w0_FALLTHROUGH_0xfe28", "f5_cbz_fall");
+    inferno_report_target("[INFERNO-HFSX-FRAME5]", "tbnz_w23_bit18", "f5_tbnz_b18");
+    inferno_report_target("[INFERNO-HFSX-FRAME5]", "validator_call1", "f5_validator_c1");
+    inferno_report_target("[INFERNO-HFSX-FRAME5]", "validator_call2", "f5_validator_c2");
+    inferno_report_target("[INFERNO-HFSX-FRAME5]", "normal_return", "f5_return");
+
+    {
+        bool entered = inferno_pc_probe_hit(inferno_pc_probe_find("f5_entry"));
+        bool b16 = inferno_pc_probe_hit(inferno_pc_probe_find("f5_tbnz_b16"));
+        bool b16t = inferno_pc_probe_hit(inferno_pc_probe_find("f5_b16_taken"));
+        bool b16f = inferno_pc_probe_hit(inferno_pc_probe_find("f5_b16_fall"));
+        bool cbz = inferno_pc_probe_hit(inferno_pc_probe_find("f5_cbz_w0"));
+        bool cbzt = inferno_pc_probe_hit(inferno_pc_probe_find("f5_cbz_taken"));
+        bool cbzf = inferno_pc_probe_hit(inferno_pc_probe_find("f5_cbz_fall"));
+        bool v1 = inferno_pc_probe_hit(inferno_pc_probe_find("f5_validator_c1"));
+        bool v2 = inferno_pc_probe_hit(inferno_pc_probe_find("f5_validator_c2"));
+        bool ret = inferno_pc_probe_hit(inferno_pc_probe_find("f5_return"));
+        const char *cls;
+
+        if (!entered) {
+            cls = "frame-5 never entered";
+        } else if (v1) {
+            cls = "frame 5 reaches validator callsite 1 (0xfffffff009610000)";
+        } else if (v2) {
+            cls = "frame 5 reaches validator callsite 2 (0xfffffff0096101a0)";
+        } else if (b16f) {
+            cls = "frame 5 BYPASSES both validator callsites: the tbnz w23,#0x10 at "
+                  "0xfffffff00960fdf0 fell through to 0xfffffff00960fdf4 (the frame-4-"
+                  "calling side). Per the static CFG, NEITHER successor of the post-frame-4 "
+                  "cbz at 0xfffffff00960fe24 can reach either validator callsite -- so this "
+                  "one branch structurally excludes them.";
+        } else if (b16t) {
+            cls = "frame 5 took the tbnz-taken (validator-capable) side but no validator "
+                  "callsite fired -- a later branch on that side bypassed them";
+        } else {
+            cls = "frame 5 entered, decisive tbnz not observed -- path unresolved";
+        }
+        info_report("[INFERNO-HFSX-FRAME5] path_classification: %s", cls);
+        info_report("[INFERNO-HFSX-FRAME5] flags: entered=%d tbnz_b16=%d b16_taken=%d "
+                   "b16_fall=%d cbz=%d cbz_taken=%d cbz_fall=%d v1=%d v2=%d ret=%d",
+                   entered, b16, b16t, b16f, cbz, cbzt, cbzf, v1, v2, ret);
+
+        t = inferno_pc_probe_find("f5_tbnz_b16");
+        s = inferno_pc_probe_first_snapshot(t);
+        if (s != NULL) {
+            info_report("[INFERNO-HFSX-FRAME5] w23_at_decisive_tbnz=0x%08x tested_bit=16 "
+                       "bit_value=%u", (uint32_t)s->x[23],
+                       (unsigned)((s->x[23] >> 16) & 1));
+        }
+        t = inferno_pc_probe_find("f5_cbz_w0");
+        s = inferno_pc_probe_first_snapshot(t);
+        if (s != NULL) {
+            info_report("[INFERNO-HFSX-FRAME5] w0_at_cbz (frame-4 return value)=0x%08x",
+                       (uint32_t)s->x[0]);
+        }
+        t = inferno_pc_probe_find("f5_return");
+        s = inferno_pc_probe_first_snapshot(t);
+        if (s != NULL) {
+            info_report("[INFERNO-HFSX-FRAME5] return_x0=0x%016" PRIx64 " return_w0=0x%08x "
+                       "return_w22=0x%08x return_w23=0x%08x",
+                       s->x[0], (uint32_t)s->x[0], (uint32_t)s->x[22], (uint32_t)s->x[23]);
+        } else {
+            info_report("[INFERNO-HFSX-FRAME5] return values: not captured");
+        }
+    }
+
+    /* ---------------- Validator (dormant unless reached) ------------- */
+    info_report("[INFERNO-HFSX-VALIDATOR] === known validator (0xfffffff00960c640) ===");
+    inferno_report_target("[INFERNO-HFSX-VALIDATOR]", "ValidatorEntered", "val_entry");
+    inferno_report_target("[INFERNO-HFSX-VALIDATOR]", "HxCompared", "val_hx_cmp");
+    inferno_report_target("[INFERNO-HFSX-VALIDATOR]", "SuccessSelected", "val_success");
+    inferno_report_target("[INFERNO-HFSX-VALIDATOR]", "FailureSelected", "val_failure");
+    inferno_report_target("[INFERNO-HFSX-VALIDATOR]", "ValidatorReturnCaptured", "val_return");
+
+    /*
+     * Alternate validator resolved this cycle: frame 4 dispatches to
+     * 0xfffffff00961d8d8, which performs the same HX/H+ signature check on
+     * the pointer passed in X1.
+     */
+    info_report("[INFERNO-HFSX-ALTVALIDATOR] === alternate validator "
+               "(0xfffffff00961d8d8) ===");
+    inferno_report_target("[INFERNO-HFSX-ALTVALIDATOR]", "AltValidatorEntered",
+                          "altval_entry");
+    inferno_report_target("[INFERNO-HFSX-ALTVALIDATOR]", "HxMatched", "altval_hx_matched");
+    inferno_report_target("[INFERNO-HFSX-ALTVALIDATOR]", "VersionAccepted",
+                          "altval_version_ok");
+    inferno_report_target("[INFERNO-HFSX-ALTVALIDATOR]", "SignatureFailure",
+                          "altval_sig_fail");
+    inferno_report_target("[INFERNO-HFSX-ALTVALIDATOR]", "SuccessReturn_w0_0",
+                          "altval_success_ret");
+    inferno_report_target("[INFERNO-HFSX-ALTVALIDATOR]", "ErrorReturn_w0_0x16",
+                          "altval_error_ret");
+    {
+        bool ae = inferno_pc_probe_hit(inferno_pc_probe_find("altval_entry"));
+        bool hx = inferno_pc_probe_hit(inferno_pc_probe_find("altval_hx_matched"));
+        bool vo = inferno_pc_probe_hit(inferno_pc_probe_find("altval_version_ok"));
+        bool sf = inferno_pc_probe_hit(inferno_pc_probe_find("altval_sig_fail"));
+        bool sr = inferno_pc_probe_hit(inferno_pc_probe_find("altval_success_ret"));
+        bool er = inferno_pc_probe_hit(inferno_pc_probe_find("altval_error_ret"));
+        const AppleSMCCpuSnapshot *s;
+        InfernoPcProbeTarget *t2 = inferno_pc_probe_find("altval_entry");
+
+        info_report("[INFERNO-HFSX-ALTVALIDATOR] flags: entered=%d hx_matched=%d "
+                   "version_ok=%d sig_fail=%d success_ret=%d error_ret=%d",
+                   ae, hx, vo, sf, sr, er);
+        if (t2 != NULL && t2->records[0].mem_probe_valid) {
+            uint64_t v = t2->records[0].mem_probe_value;
+            info_report("[INFERNO-HFSX-ALTVALIDATOR] header_pointer=0x%016" PRIx64
+                       " first8=0x%016" PRIx64
+                       " sig_bytes=%02x %02x (%s) version_le=0x%04x",
+                       t2->records[0].mem_probe_addr, v,
+                       (unsigned)(v & 0xff), (unsigned)((v >> 8) & 0xff),
+                       ((v & 0xff) == 0x48 && ((v >> 8) & 0xff) == 0x58) ? "HX" :
+                       ((v & 0xff) == 0x48 && ((v >> 8) & 0xff) == 0x2b) ? "H+" : "unknown",
+                       (unsigned)((v >> 16) & 0xffff));
+        }
+        s = inferno_pc_probe_first_snapshot(t2);
+        if (s != NULL) {
+            info_report("[INFERNO-HFSX-ALTVALIDATOR] entry X0(context)=0x%016" PRIx64
+                       " X1(header ptr)=0x%016" PRIx64 " caller_LR=0x%016" PRIx64,
+                       s->x[0], s->x[1], s->x[30]);
+        }
+        info_report("[INFERNO-HFSX-ALTVALIDATOR] classification: %s",
+                   !ae ? "alternate validator not entered this run" :
+                   sr ? "SIGNATURE ACCEPTED (reached the w0=0 success return)" :
+                   er ? "SIGNATURE REJECTED (reached the w0=0x16 error return)" :
+                   hx ? "HX signature matched; final return not observed" :
+                   sf ? "signature comparison failed" :
+                   "entered, outcome not observed");
+    }
+}
+
+/*
+ * [INFERNO-HFSX-TO-SMC]: correlates the last observed HFS control-flow
+ * event with the guest SMC reset, so "still active near reset" can be
+ * distinguished from "completed long before reset".
+ */
+void inferno_hfsx_to_smc_report(int64_t reset_ts_us)
+{
+    static const char *labels[] = {
+        "f4_entry", "f4_second_copy", "f4_after_copy", "f4_chk4442", "f4_gate_w25",
+        "f4_field7c", "f4_path_4442ne", "f4_path_2b48eq", "f4_err_e49c",
+        "f4_validator_call", "f4_landing_df20", "f4_return",
+        "f5_entry", "f5_tbnz_b16", "f5_b16_taken", "f5_b16_fall", "f5_cbz_w0",
+        "f5_cbz_taken", "f5_cbz_fall", "f5_tbnz_b18", "f5_validator_c1",
+        "f5_validator_c2", "f5_return",
+        "val_entry", "val_hx_cmp", "val_success", "val_failure", "val_return",
+    };
+    const char *last_label = NULL;
+    int64_t last_ts = 0;
+    int64_t f4_entry_ts = 0, f5_entry_ts = 0;
+    size_t i;
+    int r;
+
+    if (inferno_pc_probe_find("f4_entry") == NULL &&
+        inferno_pc_probe_find("f5_entry") == NULL) {
+        return;
+    }
+
+    for (i = 0; i < ARRAY_SIZE(labels); i++) {
+        InfernoPcProbeTarget *t = inferno_pc_probe_find(labels[i]);
+        if (t == NULL) {
+            continue;
+        }
+        for (r = 0; r < INFERNO_PC_PROBE_MAX_RECORDS; r++) {
+            if (!t->records[r].valid) {
+                continue;
+            }
+            if (t->records[r].timestamp_us > last_ts) {
+                last_ts = t->records[r].timestamp_us;
+                last_label = t->label;
+            }
+        }
+        if (t->records[0].valid && strcmp(labels[i], "f4_entry") == 0) {
+            f4_entry_ts = t->records[0].timestamp_us;
+        }
+        if (t->records[0].valid && strcmp(labels[i], "f5_entry") == 0) {
+            f5_entry_ts = t->records[0].timestamp_us;
+        }
+    }
+
+    info_report("[INFERNO-HFSX-TO-SMC] === HFS-to-SMC correlation ===");
+    if (last_label == NULL) {
+        info_report("[INFERNO-HFSX-TO-SMC] no HFS control-flow event fired this run");
+        return;
+    }
+    info_report("[INFERNO-HFSX-TO-SMC] last_hfs_event=%s last_hfs_ts_us=%" PRIi64,
+               last_label, last_ts);
+    info_report("[INFERNO-HFSX-TO-SMC] smc_reset_ts_us=%" PRIi64
+               " elapsed_last_hfs_to_reset_us=%" PRIi64,
+               reset_ts_us, reset_ts_us - last_ts);
+    if (f4_entry_ts) {
+        info_report("[INFERNO-HFSX-TO-SMC] elapsed_frame4_entry_to_reset_us=%" PRIi64,
+                   reset_ts_us - f4_entry_ts);
+    }
+    if (f5_entry_ts) {
+        info_report("[INFERNO-HFSX-TO-SMC] elapsed_frame5_entry_to_reset_us=%" PRIi64,
+                   reset_ts_us - f5_entry_ts);
+    }
+    info_report("[INFERNO-HFSX-TO-SMC] frame4_returned=%s frame5_returned=%s",
+               inferno_pc_probe_hit(inferno_pc_probe_find("f4_return")) ? "true" : "false",
+               inferno_pc_probe_hit(inferno_pc_probe_find("f5_return")) ? "true" : "false");
+    info_report("[INFERNO-HFSX-TO-SMC] interpretation: %s",
+               (reset_ts_us - last_ts) > 1000000 ?
+               "HFS processing completed well before the reset (>1s gap) -- the reset is NOT "
+               "interrupting an in-progress HFS operation" :
+               "last HFS event is close to the reset -- HFS processing may still have been "
+               "active near reset time");
 }

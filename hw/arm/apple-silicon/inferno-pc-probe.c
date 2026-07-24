@@ -18,6 +18,15 @@ int inferno_pc_probe_count;
 void inferno_pc_probe_add(uint64_t unslid_pc, uint64_t slide, uint32_t max_hits,
                           const char *label, bool capture_context)
 {
+    inferno_pc_probe_add_ex(unslid_pc, slide, max_hits, label, capture_context,
+                            capture_context, -1, 0);
+}
+
+void inferno_pc_probe_add_ex(uint64_t unslid_pc, uint64_t slide, uint32_t max_hits,
+                             const char *label, bool capture_context,
+                             bool capture_frame_chain,
+                             int mem_probe_base_reg, int64_t mem_probe_offset)
+{
     InfernoPcProbeTarget *t;
     int i;
 
@@ -40,6 +49,10 @@ void inferno_pc_probe_add(uint64_t unslid_pc, uint64_t slide, uint32_t max_hits,
             t->hit_count = 0;
             t->enabled = true;
             t->capture_context = capture_context;
+            t->capture_frame_chain = capture_frame_chain;
+            t->mem_probe_base_reg = mem_probe_base_reg;
+            t->mem_probe_offset = mem_probe_offset;
+            memset(t->records, 0, sizeof(t->records));
             info_report("[PLUGIN-PC] re-registered target (reset) unslid_pc=0x%016"
                        PRIx64 " runtime_pc=0x%016" PRIx64 " slide=0x%016" PRIx64
                        " max_hits=%u label=%s",
@@ -61,6 +74,10 @@ void inferno_pc_probe_add(uint64_t unslid_pc, uint64_t slide, uint32_t max_hits,
     t->hit_count = 0;
     t->enabled = true;
     t->capture_context = capture_context;
+    t->capture_frame_chain = capture_frame_chain;
+    t->mem_probe_base_reg = mem_probe_base_reg;
+    t->mem_probe_offset = mem_probe_offset;
+    memset(t->records, 0, sizeof(t->records));
     pstrcpy(t->label, sizeof(t->label), label);
 
     info_report("[PLUGIN-PC] registered target unslid_pc=0x%016" PRIx64

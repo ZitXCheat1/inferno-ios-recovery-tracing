@@ -409,36 +409,136 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
      * this check at 0xe478 to prove x20 is unchanged by hand) -- this hook
      * lets a live run answer it directly by capturing X20 itself.
      */
-#define INFERNO_FRAME4_ENTRY_UNSLID_PC 0xfffffff00960dd2cULL
-#define INFERNO_FRAME4_POST_SECOND_COPY_CHECK_UNSLID_PC 0xfffffff00960e478ULL
-#define INFERNO_FRAME4_VALIDATOR_CALL_UNSLID_PC 0xfffffff00960ec5cULL
     /*
-     * frame[5] = 0xfffffff00960fd80-0xfffffff009610510 (contains the
-     * captured LR 0xa4, before both of its own direct calls into the
-     * validator). frame5_adjacent_fn_call hooks the call to the function
-     * immediately after frame[5] (0xfffffff009610510) reached via the
-     * cbz-guarded "has real content" branch at 0xfe98 -- that adjacent
-     * function was independently found to reference the same 0x2b48/0x5848
-     * signature constants in the prior cycle's whole-section scan, making
-     * it a second real candidate path into signature validation distinct
-     * from the two direct 0x960c640 call sites.
+     * All addresses below are basic-block boundaries taken directly from the
+     * CFGs generated this cycle (artifacts/frame4-cfg.json,
+     * artifacts/frame5-cfg.json), which were built by re-disassembling the
+     * current kernelcache and verifying every branch destination -- not
+     * carried over by hand.
+     *
+     * Branch direction is proven by hooking BOTH successors of each decisive
+     * branch, never by reading NZCV (ARM TCG keeps the flags in
+     * env->NF/ZF/CF/VF, so a snapshot's pstate NZCV is stale).
+     *
+     * "Decisive" here has an exact meaning, computed from the CFG: a branch
+     * where one successor can still reach a validator callsite and the other
+     * provably cannot.
      */
-#define INFERNO_FRAME5_ENTRY_UNSLID_PC 0xfffffff00960fd80ULL
-#define INFERNO_FRAME5_VALIDATOR_CALL1_UNSLID_PC 0xfffffff009610000ULL
-#define INFERNO_FRAME5_ADJACENT_FN_CALL_UNSLID_PC 0xfffffff00960ff1cULL
     if (t8030->kernel_control_flow_probe) {
-        inferno_pc_probe_add(INFERNO_FRAME4_ENTRY_UNSLID_PC, g_virt_slide, 4,
-                            "frame4_entry", true);
-        inferno_pc_probe_add(INFERNO_FRAME4_POST_SECOND_COPY_CHECK_UNSLID_PC, g_virt_slide, 4,
-                            "frame4_post_second_copy_check", true);
-        inferno_pc_probe_add(INFERNO_FRAME4_VALIDATOR_CALL_UNSLID_PC, g_virt_slide, 4,
-                            "frame4_validator_call", true);
-        inferno_pc_probe_add(INFERNO_FRAME5_ENTRY_UNSLID_PC, g_virt_slide, 4,
-                            "frame5_entry", true);
-        inferno_pc_probe_add(INFERNO_FRAME5_VALIDATOR_CALL1_UNSLID_PC, g_virt_slide, 4,
-                            "frame5_validator_call1", true);
-        inferno_pc_probe_add(INFERNO_FRAME5_ADJACENT_FN_CALL_UNSLID_PC, g_virt_slide, 4,
-                            "frame5_adjacent_fn_call", true);
+        /* ---- frame 4: 0xfffffff00960dd2c .. 0xfffffff00960edb4 ---- */
+        inferno_pc_probe_add_ex(0xfffffff00960dd2cULL, g_virt_slide, 2,
+                                "f4_entry", true, true, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00960e13cULL, g_virt_slide, 2,
+                                "f4_second_copy", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00960e140ULL, g_virt_slide, 2,
+                                "f4_after_copy", true, false, -1, 0);
+        /* ldrh w8,[x20] -- the 0x4442 comparison operand; also probe [x20] */
+        inferno_pc_probe_add_ex(0xfffffff00960e478ULL, g_virt_slide, 2,
+                                "f4_chk4442", true, false, 20, 0);
+        /* DECISIVE: cbnz w25 -> 0xe49c (cannot reach validator) vs
+         * fallthrough 0xe48c (can). */
+        inferno_pc_probe_add_ex(0xfffffff00960e488ULL, g_virt_slide, 2,
+                                "f4_gate_w25", true, false, -1, 0);
+        /* ldrh w8,[x20,#0x7c] -- the 0x2b48 comparison operand. */
+        inferno_pc_probe_add_ex(0xfffffff00960e48cULL, g_virt_slide, 2,
+                                "f4_field7c", true, false, 20, 0x7c);
+        /* Both successors of the 0x4442 b.ne at 0xe484. */
+        inferno_pc_probe_add_ex(0xfffffff00960e4a4ULL, g_virt_slide, 2,
+                                "f4_path_4442ne", true, false, -1, 0);
+        /* DECISIVE successor: 0x2b48 matched -> continues toward validator. */
+        inferno_pc_probe_add_ex(0xfffffff00960e4b4ULL, g_virt_slide, 2,
+                                "f4_path_2b48eq", true, false, -1, 0);
+        /* DECISIVE successor: the w28=0x16 error block; provably CANNOT
+         * reach the validator (verified by CFG reachability). */
+        inferno_pc_probe_add_ex(0xfffffff00960e49cULL, g_virt_slide, 2,
+                                "f4_err_e49c", true, true, -1, 0);
+        /*
+         * Run-1 evidence showed frame 4 returned via 0xdfac without ever
+         * touching the 0xdf20 landing pad, and the CFG says 0xdfac has
+         * exactly one predecessor that does not require 0xdf20: the block
+         * at 0xec60. That block is entered by the tbnz at 0xec50 being
+         * TAKEN -- which jumps over the known validator call at 0xec5c.
+         * These two hooks turn that CFG deduction into a direct
+         * observation.
+         */
+        inferno_pc_probe_add_ex(0xfffffff00960ec40ULL, g_virt_slide, 2,
+                                "f4_pre_validator_tbnz", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00960ec60ULL, g_virt_slide, 2,
+                                "f4_bypass_ec60", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00960ec5cULL, g_virt_slide, 2,
+                                "f4_validator_call", true, true, 0, 0);
+        /*
+         * ALTERNATE VALIDATOR, resolved this cycle (one level deeper, per
+         * the single-new-level allowance). frame 4 dispatches here at
+         * 0xe554 on the 0x4442-not-equal path. 0xfffffff00961d8d8 has the
+         * same dual-signature structure as the previously-known validator:
+         * ldrh [x1] / rev / cmp against 0x4858 ("HX") then 0x482b ("H+"),
+         * plus a version check (0x500 on the HX side). X1 is the header
+         * pointer, so the mem probe reads the signature the guest itself
+         * is about to compare.
+         */
+        inferno_pc_probe_add_ex(0xfffffff00960e554ULL, g_virt_slide, 2,
+                                "f4_alt_dispatch", true, false, 20, 0);
+        inferno_pc_probe_add_ex(0xfffffff00961d8d8ULL, g_virt_slide, 2,
+                                "altval_entry", true, true, 1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00961d930ULL, g_virt_slide, 2,
+                                "altval_hx_matched", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00961d938ULL, g_virt_slide, 2,
+                                "altval_version_ok", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00961d96cULL, g_virt_slide, 2,
+                                "altval_sig_fail", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00961d9bcULL, g_virt_slide, 2,
+                                "altval_success_ret", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00961d9acULL, g_virt_slide, 2,
+                                "altval_error_ret", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00960df20ULL, g_virt_slide, 2,
+                                "f4_landing_df20", true, true, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00960dfacULL, g_virt_slide, 2,
+                                "f4_return", true, true, -1, 0);
+
+        /* ---- frame 5: 0xfffffff00960fd80 .. 0xfffffff009610510 ---- */
+        inferno_pc_probe_add_ex(0xfffffff00960fd80ULL, g_virt_slide, 2,
+                                "f5_entry", true, true, -1, 0);
+        /*
+         * THE decisive frame-5 branch, per CFG reachability: tbnz w23,#0x10.
+         * Taken -> 0xfe68, from which a validator callsite IS reachable.
+         * Fallthrough -> 0xfdf4, the side that calls frame 4 -- and from
+         * which NEITHER validator callsite is reachable at all. Hooking both
+         * successors proves which side ran without reading stale flags.
+         */
+        inferno_pc_probe_add_ex(0xfffffff00960fdf0ULL, g_virt_slide, 2,
+                                "f5_tbnz_b16", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00960fe68ULL, g_virt_slide, 2,
+                                "f5_b16_taken", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00960fdf4ULL, g_virt_slide, 2,
+                                "f5_b16_fall", true, false, -1, 0);
+        /* The post-frame-4-call cbz w0 and both of its successors. */
+        inferno_pc_probe_add_ex(0xfffffff00960fe24ULL, g_virt_slide, 2,
+                                "f5_cbz_w0", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00960ff3cULL, g_virt_slide, 2,
+                                "f5_cbz_taken", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00960fe28ULL, g_virt_slide, 2,
+                                "f5_cbz_fall", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00960fe84ULL, g_virt_slide, 2,
+                                "f5_tbnz_b18", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff009610000ULL, g_virt_slide, 2,
+                                "f5_validator_c1", true, true, 0, 0);
+        inferno_pc_probe_add_ex(0xfffffff0096101a0ULL, g_virt_slide, 2,
+                                "f5_validator_c2", true, true, 0, 0);
+        inferno_pc_probe_add_ex(0xfffffff0096104c8ULL, g_virt_slide, 2,
+                                "f5_return", true, true, -1, 0);
+
+        /* ---- validator: registered but dormant unless actually reached ---- */
+        inferno_pc_probe_add_ex(0xfffffff00960c640ULL, g_virt_slide, 2,
+                                "val_entry", true, true, 0, 0);
+        inferno_pc_probe_add_ex(0xfffffff00960c7a8ULL, g_virt_slide, 2,
+                                "val_hx_cmp", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00960c7bcULL, g_virt_slide, 2,
+                                "val_success", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00960c844ULL, g_virt_slide, 2,
+                                "val_failure", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff00960c754ULL, g_virt_slide, 2,
+                                "val_return", true, false, -1, 0);
     }
 
     g_phys_base = DRAM_BASE;
@@ -2889,6 +2989,11 @@ static void t8030_shutdown_cpu_snapshot(Notifier *notifier, void *data)
     inferno_pc_probe_coverage_report();
     inferno_hfsx_recognition_report();
     inferno_hfsx_control_flow_report();
+    /* Reset timestamp is taken here, in the shutdown notifier, which runs on
+     * the guest-reset path -- close enough to the SMC MBSE="rest" write for
+     * an elapsed-time comparison against the HFS hook timestamps (both use
+     * the same g_get_monotonic_time base). */
+    inferno_hfsx_to_smc_report((int64_t)g_get_monotonic_time());
     inferno_trace_report(&g_inferno_trace);
 
     CPU_FOREACH (cpu) {
