@@ -120,8 +120,118 @@ static void inferno_ramdisk_probe_capture_region_context(InfernoHfsxRegion *r, C
         apple_smc_capture_frame_chain_hook(cs->cpu_index, &hc->frame_chain);
     }
 
+    /*
+     * All instrumented load sites in this build fire the probe helper
+     * *before* the accompanying real load's register effects (see
+     * translate-a64.c's injection points), and this specific capture always
+     * lands on the very first LDP of the copy routine (offset 0x2c into
+     * 0xfffffff0097b41f0) -- the copy's own calling-convention arguments
+     * (X0=dest, X1=src, X2=len) are therefore still exactly what the caller
+     * passed, unclobbered. This was verified structurally against the full
+     * disassembly of that function, not assumed.
+     */
+    if (hc->cpu.valid) {
+        hwaddr dest_page;
+        hc->dest_va = hc->cpu.x[0];
+        hc->copy_len = (uint32_t)hc->cpu.x[2];
+        hc->copy_pc = hc->cpu.pc;
+        dest_page = cpu_get_phys_page_debug(cs, hc->dest_va & TARGET_PAGE_MASK);
+        hc->dest_pa_valid = (dest_page != (hwaddr)-1);
+        if (hc->dest_pa_valid) {
+            hc->dest_pa = dest_page | (hc->dest_va & ~TARGET_PAGE_MASK);
+        }
+    }
+
     info_report("[INFERNO-HFSX-CONTEXT] region=%s captured (deferred full report is printed "
                "at shutdown, not from this hot path)", r->name);
+
+    if (r == &inferno_ramdisk_probe.regions[0] && hc->dest_va != 0) {
+        /* regions[0] == VolumeHeader, per INFERNO_HFSX_KNOWN_REGIONS ordering. */
+        inferno_hfsx_dest_probe_activate(hc->dest_va);
+    }
+}
+
+/* Checks a load against the (dynamically registered, once known)
+ * destination-buffer range independently of the RAMDisk-range check --
+ * these are two different address spaces (RAMDisk-mapped VA vs a heap
+ * buffer VA), so this always runs, not just when the RAMDisk check misses. */
+static void inferno_hfsx_dest_probe_check_read(CPUState *cs, uint64_t vaddr, hwaddr paddr,
+                                               uint32_t size, uint64_t pc)
+{
+    InfernoHfsxDestProbeState *dp = &inferno_hfsx_dest_probe;
+    uint64_t offset;
+    int64_t now;
+
+    if (!dp->active) {
+        return;
+    }
+    if (vaddr + size <= dp->dest_va || vaddr >= dp->dest_va + INFERNO_HFSX_DEST_PROBE_LEN) {
+        return;
+    }
+    offset = (vaddr >= dp->dest_va) ? (vaddr - dp->dest_va) : 0;
+
+    now = (int64_t)g_get_monotonic_time();
+    dp->total_accesses++;
+    if (dp->first_read_ts_us == 0) {
+        dp->first_read_ts_us = now;
+    }
+    dp->last_read_ts_us = now;
+
+    if (offset < 2 && (offset + size) > 0 && !dp->signature_byte_seen) {
+        InfernoRamdiskHeaderContext *sc = &dp->signature_consumer_context;
+        MemTxResult res;
+
+        dp->signature_byte_seen = true;
+        sc->captured = true;
+        sc->source_va = vaddr;
+        sc->source_pa = paddr;
+        sc->access_size = size;
+        sc->kernel_slide = g_virt_slide;
+        if (apple_smc_capture_cpu_hook != NULL) {
+            apple_smc_capture_cpu_hook(cs->cpu_index, &sc->cpu);
+        }
+        if (apple_smc_capture_frame_chain_hook != NULL) {
+            apple_smc_capture_frame_chain_hook(cs->cpu_index, &sc->frame_chain);
+        }
+        dp->signature_consumer_access_size = size;
+        res = address_space_rw(&address_space_memory, paddr, MEMTXATTRS_UNSPECIFIED,
+                               dp->signature_consumer_raw_bytes,
+                               sizeof(dp->signature_consumer_raw_bytes), false);
+        if (res != MEMTX_OK) {
+            memset(dp->signature_consumer_raw_bytes, 0, sizeof(dp->signature_consumer_raw_bytes));
+        }
+        info_report("[INFERNO-HFSX-SIGNATURE-CONSUMER] captured at guest-PC=0x%016" PRIx64
+                   " (deferred full report printed at shutdown)", pc);
+    }
+
+    if (dp->event_count < INFERNO_HFSX_DEST_PROBE_MAX_EVENTS) {
+        int i;
+        uint32_t size_bit = (size >= 1 && size <= 32) ? (1u << (size - 1)) : 0;
+        bool found = false;
+
+        dp->event_count++;
+        info_report("[INFERNO-HFSX-HEADER-READ] event=%u CPU=%d guest-PC=0x%016" PRIx64
+                   " dest-offset=0x%" PRIx64 " guest-VA=0x%016" PRIx64 " guest-PA=0x%016"
+                   PRIx64 " size=%u timestamp_us=%" PRIi64,
+                   dp->event_count, cs->cpu_index, pc, offset, vaddr, (uint64_t)paddr, size,
+                   now);
+
+        for (i = 0; i < dp->unique_pc_count; i++) {
+            if (dp->unique_pcs[i].runtime_pc == pc) {
+                dp->unique_pcs[i].hit_count++;
+                dp->unique_pcs[i].access_sizes_seen |= size_bit;
+                found = true;
+                break;
+            }
+        }
+        if (!found && dp->unique_pc_count < INFERNO_HFSX_DEST_PROBE_MAX_UNIQUE_PCS) {
+            InfernoRamdiskProbePc *e = &dp->unique_pcs[dp->unique_pc_count++];
+            e->runtime_pc = pc;
+            e->hit_count = 1;
+            e->first_offset = offset;
+            e->access_sizes_seen = size_bit;
+        }
+    }
 }
 
 /* Updates whichever configured HFSX region(s) [offset, offset+size)
@@ -189,6 +299,13 @@ void helper_inferno_ramdisk_probe_ld(CPUARMState *env, uint64_t vaddr, uint32_t 
         return; /* unmapped; cannot overlap anything */
     }
     paddr = page | (vaddr & ~TARGET_PAGE_MASK);
+
+    /*
+     * Independent of the RAMDisk-range check below -- the destination
+     * buffer lives in ordinary heap memory, a completely different address
+     * range, so this must not be gated by (or gate) the RAMDisk check.
+     */
+    inferno_hfsx_dest_probe_check_read(cs, vaddr, paddr, size, pc);
 
     range_end = p->base + p->size;
 

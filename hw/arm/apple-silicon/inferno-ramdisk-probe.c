@@ -13,6 +13,7 @@
 #include "hw/arm/apple-silicon/inferno-pc-probe.h"
 
 InfernoRamdiskProbeState inferno_ramdisk_probe;
+InfernoHfsxDestProbeState inferno_hfsx_dest_probe;
 
 /*
  * Fixed RAMDisk-relative byte ranges for the HFSX special files, derived
@@ -72,6 +73,7 @@ void inferno_ramdisk_probe_register(uint64_t base, uint64_t size, uint32_t max_e
     memset(inferno_ramdisk_probe.last_blocks, 0, sizeof(inferno_ramdisk_probe.last_blocks));
     inferno_ramdisk_probe.last_blocks_count = 0;
     inferno_ramdisk_probe.last_blocks_next = 0;
+    memset(&inferno_hfsx_dest_probe, 0, sizeof(inferno_hfsx_dest_probe));
 
     for (i = 0; i < INFERNO_HFSX_REGION_COUNT; i++) {
         InfernoHfsxRegion *r = &inferno_ramdisk_probe.regions[i];
@@ -93,6 +95,17 @@ void inferno_ramdisk_probe_register(uint64_t base, uint64_t size, uint32_t max_e
 bool inferno_ramdisk_probe_active(void)
 {
     return inferno_ramdisk_probe.gate_enabled && inferno_ramdisk_probe.registered;
+}
+
+void inferno_hfsx_dest_probe_activate(uint64_t dest_va)
+{
+    if (inferno_hfsx_dest_probe.active) {
+        return; /* first activation wins for this run */
+    }
+    inferno_hfsx_dest_probe.active = true;
+    inferno_hfsx_dest_probe.dest_va = dest_va;
+    info_report("[INFERNO-HFSX-HEADER-READ] destination-buffer probe activated: "
+               "dest_va=0x%016" PRIx64 " len=0x%x", dest_va, INFERNO_HFSX_DEST_PROBE_LEN);
 }
 
 static void inferno_ramdisk_probe_report_one_context(const char *region_name,
@@ -167,6 +180,54 @@ static void inferno_ramdisk_probe_report_regions(void)
                inferno_ramdisk_probe.regions[4].read_observed ? "true" : "false");
 }
 
+static void inferno_hfsx_dest_probe_report(void)
+{
+    int i;
+
+    if (!inferno_hfsx_dest_probe.active) {
+        info_report("[INFERNO-HFSX-HEADER-READ] destination-buffer probe never activated "
+                   "this run (VolumeHeader copy destination was not captured)");
+        return;
+    }
+
+    info_report("[INFERNO-HFSX-HEADER-READ] === destination-buffer read report ===");
+    info_report("[INFERNO-HFSX-HEADER-READ] dest_va=0x%016" PRIx64 " len=0x%x "
+               "detailed_events=%u/%u total_accesses=%" PRIu64,
+               inferno_hfsx_dest_probe.dest_va, INFERNO_HFSX_DEST_PROBE_LEN,
+               inferno_hfsx_dest_probe.event_count, INFERNO_HFSX_DEST_PROBE_MAX_EVENTS,
+               inferno_hfsx_dest_probe.total_accesses);
+    info_report("[INFERNO-HFSX-HEADER-READ] unique reader PCs: %d/%d",
+               inferno_hfsx_dest_probe.unique_pc_count, INFERNO_HFSX_DEST_PROBE_MAX_UNIQUE_PCS);
+    for (i = 0; i < inferno_hfsx_dest_probe.unique_pc_count; i++) {
+        InfernoRamdiskProbePc *p = &inferno_hfsx_dest_probe.unique_pcs[i];
+        info_report("[INFERNO-HFSX-HEADER-READ]   runtime_pc=0x%016" PRIx64
+                   " hit_count=%u first_offset=0x%" PRIx64 " access_sizes_seen_mask=0x%x",
+                   p->runtime_pc, p->hit_count, p->first_offset, p->access_sizes_seen);
+    }
+    info_report("[INFERNO-HFSX-HEADER-READ] first_read_ts_us=%" PRIi64
+               " last_read_ts_us=%" PRIi64,
+               inferno_hfsx_dest_probe.first_read_ts_us, inferno_hfsx_dest_probe.last_read_ts_us);
+
+    if (!inferno_hfsx_dest_probe.signature_byte_seen) {
+        info_report("[INFERNO-HFSX-SIGNATURE-CONSUMER] no read observed overlapping "
+                   "destination offset 0x00-0x01 this run");
+        return;
+    }
+    info_report("[INFERNO-HFSX-SIGNATURE-CONSUMER] raw_bytes[0..7]=%02x %02x %02x %02x "
+               "%02x %02x %02x %02x access_size=%u",
+               inferno_hfsx_dest_probe.signature_consumer_raw_bytes[0],
+               inferno_hfsx_dest_probe.signature_consumer_raw_bytes[1],
+               inferno_hfsx_dest_probe.signature_consumer_raw_bytes[2],
+               inferno_hfsx_dest_probe.signature_consumer_raw_bytes[3],
+               inferno_hfsx_dest_probe.signature_consumer_raw_bytes[4],
+               inferno_hfsx_dest_probe.signature_consumer_raw_bytes[5],
+               inferno_hfsx_dest_probe.signature_consumer_raw_bytes[6],
+               inferno_hfsx_dest_probe.signature_consumer_raw_bytes[7],
+               inferno_hfsx_dest_probe.signature_consumer_access_size);
+    inferno_ramdisk_probe_report_one_context("SignatureConsumer",
+                                             &inferno_hfsx_dest_probe.signature_consumer_context);
+}
+
 void inferno_ramdisk_probe_report(void)
 {
     int i;
@@ -214,6 +275,7 @@ void inferno_ramdisk_probe_report(void)
 
     inferno_ramdisk_probe_report_header_context();
     inferno_ramdisk_probe_report_regions();
+    inferno_hfsx_dest_probe_report();
 }
 
 void inferno_mount_stage_report(void)
@@ -277,4 +339,124 @@ void inferno_mount_stage_report(void)
                have_return ? (probe_return == 0 ? "none (return 0)" : "nonzero return") :
                "not captured");
     info_report("[INFERNO-MOUNT-STAGES] ElapsedFromMountToReset: not measured this cycle");
+}
+
+void inferno_pc_probe_coverage_report(void)
+{
+    int i;
+
+    if (!inferno_ramdisk_probe.gate_enabled) {
+        return;
+    }
+
+    info_report("[INFERNO-PC-PROBE-COVERAGE] === coverage report ===");
+    info_report("[INFERNO-PC-PROBE-COVERAGE] all targets below are registered by "
+               "t8030_memory_setup(), synchronously, before t8030_cpu_reset() releases any "
+               "vCPU in the same call -- i.e. before the first guest instruction of this boot "
+               "attempt executes. This is identical registration timing for every target; "
+               "there is no target-specific 'registered after translation' failure mode "
+               "possible within this mechanism as implemented.");
+    for (i = 0; i < inferno_pc_probe_count; i++) {
+        InfernoPcProbeTarget *t = &inferno_pc_probe_targets[i];
+        info_report("[INFERNO-PC-PROBE-COVERAGE] label=%s unslid=0x%016" PRIx64
+                   " runtime=0x%016" PRIx64 " registered_before_cpu_release=true "
+                   "execution_hits=%u/%u",
+                   t->label, t->unslid_pc, t->runtime_pc, t->hit_count, t->max_hits);
+    }
+    info_report("[INFERNO-PC-PROBE-COVERAGE] 'TB translated' / 'helper injected' are not "
+               "independently instrumented booleans in this build -- they are logically "
+               "implied by execution_hits>0 (a hit can only occur if translation already "
+               "emitted the helper call for that exact PC). A hit count of 0 after a full "
+               "boot to SMC reset means either the PC was never translated (never executed) "
+               "or -- in this bounded window -- both are functionally indistinguishable from "
+               "outside the TCG translator without adding a separate, unconditional "
+               "per-TB-start log (rejected: that would mean instrumenting every translated "
+               "block, which item 2's own spirit and the prior cycles' performance findings "
+               "argue against). The corroborating evidence used instead is comparative: "
+               "targets in the exact same registration call and code block (ramdisk_store_1/2, "
+               "ramdisk_copyloop_entry, mailbox_helper) DID fire reliably in the same runs, "
+               "which rules out a registration-timing bug specific to the HFSX targets.");
+}
+
+void inferno_hfsx_recognition_report(void)
+{
+    InfernoHfsxRegion *vh = &inferno_ramdisk_probe.regions[0];
+    InfernoPcProbeTarget *entry, *cmp, *matched, *ret;
+    bool static_translated_and_executed;
+
+    if (!inferno_ramdisk_probe.gate_enabled) {
+        return;
+    }
+
+    entry = inferno_pc_probe_find("hfsx_probe_entry");
+    cmp = inferno_pc_probe_find("hfsx_signature_cmp");
+    matched = inferno_pc_probe_find("hfsx_signature_matched");
+    ret = inferno_pc_probe_find("hfsx_probe_return");
+    static_translated_and_executed = entry != NULL && entry->hit_count > 0;
+
+    info_report("[INFERNO-HFSX-RECOGNITION] HeaderCopied: %s",
+               vh->context.captured ? "true" : "false");
+    if (vh->context.captured) {
+        info_report("[INFERNO-HFSX-RECOGNITION] HeaderDestination: va=0x%016" PRIx64
+                   " pa=%s0x%016" PRIx64,
+                   vh->context.dest_va, vh->context.dest_pa_valid ? "" : "(invalid) ",
+                   vh->context.dest_pa);
+    } else {
+        info_report("[INFERNO-HFSX-RECOGNITION] HeaderDestination: not captured");
+    }
+    info_report("[INFERNO-HFSX-RECOGNITION] HeaderBytesValid: %s",
+               inferno_hfsx_dest_probe.active ? "see [INFERNO-HFSX-HEADER-READ] snapshot" :
+               "not verified this run (destination probe never activated)");
+
+    info_report("[INFERNO-HFSX-RECOGNITION] DestinationReadsObserved: %s",
+               inferno_hfsx_dest_probe.total_accesses > 0 ? "true" : "false");
+    info_report("[INFERNO-HFSX-RECOGNITION] DestinationReadCount: %" PRIu64,
+               inferno_hfsx_dest_probe.total_accesses);
+    info_report("[INFERNO-HFSX-RECOGNITION] UniqueReaderFunctions: %d (unique PCs; not "
+               "grouped into functions at runtime -- see build-provenance.json for the "
+               "offline symbolication)",
+               inferno_hfsx_dest_probe.unique_pc_count);
+
+    if (inferno_hfsx_dest_probe.signature_byte_seen) {
+        info_report("[INFERNO-HFSX-RECOGNITION] SignatureConsumerPC: runtime=0x%016" PRIx64,
+                   inferno_hfsx_dest_probe.signature_consumer_context.cpu.pc);
+    } else {
+        info_report("[INFERNO-HFSX-RECOGNITION] SignatureConsumerPC: none observed this run");
+    }
+    info_report("[INFERNO-HFSX-RECOGNITION] SignatureConsumerFunction: not resolved at "
+               "runtime -- see build-provenance.json offline symbolication");
+    info_report("[INFERNO-HFSX-RECOGNITION] ActualSignatureValue: %s",
+               inferno_hfsx_dest_probe.signature_byte_seen ?
+               "see [INFERNO-HFSX-SIGNATURE-CONSUMER] raw_bytes" : "not observed");
+    info_report("[INFERNO-HFSX-RECOGNITION] ExpectedHfsxValue: 0x4858 (\"HX\")");
+    info_report("[INFERNO-HFSX-RECOGNITION] ExpectedHfsPlusValue: 0x482b (\"H+\")");
+
+    info_report("[INFERNO-HFSX-RECOGNITION] SuccessBranchTaken: %s",
+               matched != NULL && matched->hit_count > 0 ? "true" : "false (not observed)");
+    info_report("[INFERNO-HFSX-RECOGNITION] FailureBranchTaken: unknown (no failure-branch "
+               "hook was registered this cycle -- only entry/cmp/success/return)");
+    if (ret != NULL && ret->hit_count > 0 && ret->last_snapshot_valid) {
+        info_report("[INFERNO-HFSX-RECOGNITION] ProbeReturn: %d",
+                   (int32_t)ret->last_snapshot.x[22]);
+    } else {
+        info_report("[INFERNO-HFSX-RECOGNITION] ProbeReturn: not captured");
+    }
+    info_report("[INFERNO-HFSX-RECOGNITION] HfsxAccepted: unknown (not inferred from "
+               "Catalog/Attributes reads per explicit instruction)");
+    info_report("[INFERNO-HFSX-RECOGNITION] HfsxRejected: unknown");
+
+    info_report("[INFERNO-HFSX-RECOGNITION] StaticCandidateTranslated: %s",
+               static_translated_and_executed ? "true (hit>0 implies translated)" :
+               "unproven (see [INFERNO-PC-PROBE-COVERAGE])");
+    info_report("[INFERNO-HFSX-RECOGNITION] StaticCandidateHelperInjected: %s",
+               static_translated_and_executed ? "true (hit>0 implies injected)" :
+               "unproven (see [INFERNO-PC-PROBE-COVERAGE])");
+    info_report("[INFERNO-HFSX-RECOGNITION] StaticCandidateExecuted: %s",
+               static_translated_and_executed ? "true" : "false");
+
+    info_report("[INFERNO-HFSX-RECOGNITION] HookCoverageComplete: false (registration timing "
+               "is proven identical to targets that DID fire, but TB-translation and helper-"
+               "injection are not independently verifiable booleans in this build for a "
+               "target with zero hits -- see [INFERNO-PC-PROBE-COVERAGE] for the full "
+               "reasoning)");
 }

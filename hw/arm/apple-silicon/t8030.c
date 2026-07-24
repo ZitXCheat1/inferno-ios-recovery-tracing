@@ -2845,6 +2845,8 @@ static void t8030_shutdown_cpu_snapshot(Notifier *notifier, void *data)
     apple_boot_stage_report(&t8030->boot_stages);
     inferno_ramdisk_probe_report();
     inferno_mount_stage_report();
+    inferno_pc_probe_coverage_report();
+    inferno_hfsx_recognition_report();
     inferno_trace_report(&g_inferno_trace);
 
     CPU_FOREACH (cpu) {

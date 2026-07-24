@@ -45,11 +45,57 @@ typedef struct InfernoRamdiskHeaderContext {
     bool captured;
     uint64_t source_va;
     uint64_t source_pa;
+    /* Destination of the copy (X0/X1/X2 at the captured PC still hold the
+     * copy routine's raw dest/src/len arguments unclobbered -- see
+     * inferno-ramdisk-probe-helper.c). dest_pa is only valid when
+     * dest_pa_valid is true (translation can fail if the destination page
+     * isn't mapped at the exact capture instant). */
+    uint64_t dest_va;
+    uint64_t dest_pa;
+    bool dest_pa_valid;
+    uint32_t copy_len;
+    uint64_t copy_pc;
     uint32_t access_size;
     uint64_t kernel_slide;
     AppleSMCCpuSnapshot cpu;
     AppleSMCFrameChain frame_chain;
 } InfernoRamdiskHeaderContext;
+
+#define INFERNO_HFSX_DEST_PROBE_MAX_EVENTS 64
+#define INFERNO_HFSX_DEST_PROBE_MAX_UNIQUE_PCS 16
+#define INFERNO_HFSX_DEST_PROBE_LEN 0x200
+
+/*
+ * Second, independent dynamic range probe: once the VolumeHeader copy's
+ * destination VA is known (from InfernoRamdiskHeaderContext above),
+ * registers [dest_va, dest_va+0x200) and instruments guest reads from that
+ * range using the same load-instrumentation funnels already used for the
+ * RAMDisk range -- this proves who actually *reads* the copied buffer,
+ * separately from who wrote it.
+ */
+typedef struct InfernoHfsxDestProbeState {
+    bool active;
+    uint64_t dest_va;
+    uint32_t event_count;
+    uint64_t total_accesses;
+    int unique_pc_count;
+    InfernoRamdiskProbePc unique_pcs[INFERNO_HFSX_DEST_PROBE_MAX_UNIQUE_PCS];
+    bool signature_byte_seen;
+    /* One-time full capture on the first read overlapping destination
+     * offsets 0x00-0x01 (the signature field itself). */
+    InfernoRamdiskHeaderContext signature_consumer_context;
+    uint8_t signature_consumer_raw_bytes[8];
+    uint32_t signature_consumer_access_size;
+    int64_t first_read_ts_us;
+    int64_t last_read_ts_us;
+} InfernoHfsxDestProbeState;
+
+extern InfernoHfsxDestProbeState inferno_hfsx_dest_probe;
+
+/* Called once the VolumeHeader copy's destination VA is known (from inside
+ * the RAMDisk-read helper, at the point the header-region context is
+ * captured). Idempotent: only the first call in a run has any effect. */
+void inferno_hfsx_dest_probe_activate(uint64_t dest_va);
 
 typedef struct InfernoHfsxRegion {
     const char *name;
@@ -133,5 +179,17 @@ void inferno_ramdisk_probe_report(void);
  * explicitly reported as not attempted this cycle rather than guessed.
  */
 void inferno_mount_stage_report(void);
+
+/* [INFERNO-PC-PROBE-COVERAGE]: dumps every registered PC-probe target's
+ * label/unslid/runtime address, registration point, and hit count, so
+ * "zero hits" can be distinguished from "never registered". Called from
+ * the machine shutdown path. */
+void inferno_pc_probe_coverage_report(void);
+
+/* [INFERNO-HFSX-RECOGNITION]: the bounded end-of-run summary tying
+ * together the header copy, destination-buffer reads, and PC-probe
+ * coverage into the fields the task requires. Called from the machine
+ * shutdown path. */
+void inferno_hfsx_recognition_report(void);
 
 #endif
