@@ -366,6 +366,24 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
      */
 #define INFERNO_RAMDISK_STORE1_UNSLID_PC 0xfffffff0097b424cULL
 #define INFERNO_RAMDISK_STORE2_UNSLID_PC 0xfffffff0097b4250ULL
+    /*
+     * [INFERNO-HFSX-SIGNATURE] Located this cycle via a whole-__TEXT_EXEC
+     * word-level scan for MOVZ/MOVK constructions of the HFS+ ("H+" =
+     * 0x482b) and HFSX ("HX" = 0x4858) big-endian signature words, cross-
+     * referenced against the already-known RAMDisk-read call chain: this
+     * function (0xfffffff00960c640) is called directly from both frame[4]'s
+     * and frame[5]'s functions on that same chain. Full disassembly showed
+     * an unambiguous dual-signature accept check: ldrh+rev to byte-swap the
+     * volume header's first 16 bits, compared against 0x4858 then 0x482b,
+     * branching to the accept path on either match or a shared failure
+     * landing pad otherwise, with a single common return point setting a
+     * BSD-errno-shaped return value in W22 (0 observed on the success path;
+     * 5/6/0x16 on distinct failure paths).
+     */
+#define INFERNO_HFSX_PROBE_ENTRY_UNSLID_PC 0xfffffff00960c640ULL
+#define INFERNO_HFSX_SIGNATURE_CMP_UNSLID_PC 0xfffffff00960c7a8ULL
+#define INFERNO_HFSX_SIGNATURE_MATCHED_UNSLID_PC 0xfffffff00960c7bcULL
+#define INFERNO_HFSX_PROBE_RETURN_UNSLID_PC 0xfffffff00960c754ULL
     if (t8030->ramdisk_read_probe) {
         inferno_pc_probe_add(INFERNO_RAMDISK_COPYLOOP_UNSLID_PC, g_virt_slide, 4,
                             "ramdisk_copyloop_entry", true);
@@ -373,6 +391,14 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
                             "ramdisk_store_1", true);
         inferno_pc_probe_add(INFERNO_RAMDISK_STORE2_UNSLID_PC, g_virt_slide, 16,
                             "ramdisk_store_2", true);
+        inferno_pc_probe_add(INFERNO_HFSX_PROBE_ENTRY_UNSLID_PC, g_virt_slide, 4,
+                            "hfsx_probe_entry", true);
+        inferno_pc_probe_add(INFERNO_HFSX_SIGNATURE_CMP_UNSLID_PC, g_virt_slide, 4,
+                            "hfsx_signature_cmp", true);
+        inferno_pc_probe_add(INFERNO_HFSX_SIGNATURE_MATCHED_UNSLID_PC, g_virt_slide, 4,
+                            "hfsx_signature_matched", true);
+        inferno_pc_probe_add(INFERNO_HFSX_PROBE_RETURN_UNSLID_PC, g_virt_slide, 4,
+                            "hfsx_probe_return", true);
     }
 
     g_phys_base = DRAM_BASE;
@@ -2818,6 +2844,7 @@ static void t8030_shutdown_cpu_snapshot(Notifier *notifier, void *data)
 
     apple_boot_stage_report(&t8030->boot_stages);
     inferno_ramdisk_probe_report();
+    inferno_mount_stage_report();
     inferno_trace_report(&g_inferno_trace);
 
     CPU_FOREACH (cpu) {

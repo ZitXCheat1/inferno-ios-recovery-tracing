@@ -81,3 +81,16 @@ int inferno_pc_probe_match(uint64_t pc)
     }
     return -1;
 }
+
+InfernoPcProbeTarget *inferno_pc_probe_find(const char *label)
+{
+    int i;
+
+    for (i = 0; i < inferno_pc_probe_count; i++) {
+        if (strncmp(inferno_pc_probe_targets[i].label, label,
+                    INFERNO_PC_PROBE_LABEL_LEN) == 0) {
+            return &inferno_pc_probe_targets[i];
+        }
+    }
+    return NULL;
+}

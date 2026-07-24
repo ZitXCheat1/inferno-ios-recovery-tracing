@@ -95,6 +95,35 @@ static int inferno_ramdisk_probe_mark_blocks(uint64_t offset, uint32_t size)
     return newly_marked;
 }
 
+/* One-time full-context capture for a single region's first observed read.
+ * Reuses the already-proven synchronous RTKit capture hooks; no new
+ * register/frame-walk code. Called at most once per region per run. */
+static void inferno_ramdisk_probe_capture_region_context(InfernoHfsxRegion *r, CPUState *cs,
+                                                          uint64_t vaddr, uint64_t paddr,
+                                                          uint32_t size)
+{
+    InfernoRamdiskHeaderContext *hc = &r->context;
+
+    if (hc->captured) {
+        return;
+    }
+    hc->captured = true;
+    hc->source_va = vaddr;
+    hc->source_pa = paddr;
+    hc->access_size = size;
+    hc->kernel_slide = g_virt_slide;
+
+    if (apple_smc_capture_cpu_hook != NULL) {
+        apple_smc_capture_cpu_hook(cs->cpu_index, &hc->cpu);
+    }
+    if (apple_smc_capture_frame_chain_hook != NULL) {
+        apple_smc_capture_frame_chain_hook(cs->cpu_index, &hc->frame_chain);
+    }
+
+    info_report("[INFERNO-HFSX-CONTEXT] region=%s captured (deferred full report is printed "
+               "at shutdown, not from this hot path)", r->name);
+}
+
 /* Updates whichever configured HFSX region(s) [offset, offset+size)
  * overlaps. An access can overlap at most one region in this layout (the
  * known regions do not themselves overlap each other), but the loop is
@@ -103,7 +132,8 @@ static int inferno_ramdisk_probe_mark_blocks(uint64_t offset, uint32_t size)
  * same access -- attributed here to whichever region the access falls in,
  * rather than re-deriving it with a second, per-region bitmap. */
 static void inferno_ramdisk_probe_update_regions(uint64_t offset, uint32_t size, uint64_t pc,
-                                                  int newly_marked_blocks)
+                                                  int newly_marked_blocks, CPUState *cs,
+                                                  uint64_t vaddr, uint64_t paddr)
 {
     InfernoRamdiskProbeState *p = &inferno_ramdisk_probe;
     int i;
@@ -125,32 +155,8 @@ static void inferno_ramdisk_probe_update_regions(uint64_t offset, uint32_t size,
         r->read_count++;
         r->total_bytes += size;
         r->unique_blocks += (uint32_t)newly_marked_blocks;
+        inferno_ramdisk_probe_capture_region_context(r, cs, vaddr, paddr, size);
     }
-}
-
-static void inferno_ramdisk_probe_capture_header_context(CPUState *cs, uint64_t vaddr,
-                                                          uint64_t paddr, uint32_t size)
-{
-    InfernoRamdiskHeaderContext *hc = &inferno_ramdisk_probe.header_context;
-
-    if (hc->captured) {
-        return;
-    }
-    hc->captured = true;
-    hc->source_va = vaddr;
-    hc->source_pa = paddr;
-    hc->access_size = size;
-    hc->kernel_slide = g_virt_slide;
-
-    if (apple_smc_capture_cpu_hook != NULL) {
-        apple_smc_capture_cpu_hook(cs->cpu_index, &hc->cpu);
-    }
-    if (apple_smc_capture_frame_chain_hook != NULL) {
-        apple_smc_capture_frame_chain_hook(cs->cpu_index, &hc->frame_chain);
-    }
-
-    info_report("[INFERNO-RAMDISK-HEADER-CONTEXT] captured (deferred full report is printed "
-               "at shutdown, not from this hot path)");
 }
 
 void helper_inferno_ramdisk_probe_ld(CPUARMState *env, uint64_t vaddr, uint32_t size,
@@ -216,14 +222,13 @@ void helper_inferno_ramdisk_probe_ld(CPUARMState *env, uint64_t vaddr, uint32_t 
     }
     {
         int newly_marked = inferno_ramdisk_probe_mark_blocks(offset, size);
-        inferno_ramdisk_probe_update_regions(offset, size, pc, newly_marked);
+        inferno_ramdisk_probe_update_regions(offset, size, pc, newly_marked, cs, vaddr, paddr);
     }
 
     header_start = INFERNO_RAMDISK_HEADER_OFFSET;
     header_end = INFERNO_RAMDISK_HEADER_OFFSET + INFERNO_RAMDISK_HEADER_LEN;
     if (offset < header_end && (offset + size) > header_start) {
         p->header_overlap_seen = true;
-        inferno_ramdisk_probe_capture_header_context(cs, vaddr, paddr, size);
     }
 
     detailed_logging = p->event_count < p->max_events;

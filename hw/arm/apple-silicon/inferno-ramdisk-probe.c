@@ -10,6 +10,7 @@
 #include "qemu/osdep.h"
 #include "qemu/error-report.h"
 #include "hw/arm/apple-silicon/inferno-ramdisk-probe.h"
+#include "hw/arm/apple-silicon/inferno-pc-probe.h"
 
 InfernoRamdiskProbeState inferno_ramdisk_probe;
 
@@ -59,7 +60,6 @@ void inferno_ramdisk_probe_register(uint64_t base, uint64_t size, uint32_t max_e
     inferno_ramdisk_probe.header_snapshot_taken = false;
     inferno_ramdisk_probe.unique_pc_count = 0;
     memset(inferno_ramdisk_probe.unique_pcs, 0, sizeof(inferno_ramdisk_probe.unique_pcs));
-    memset(&inferno_ramdisk_probe.header_context, 0, sizeof(inferno_ramdisk_probe.header_context));
     memset(inferno_ramdisk_probe.block_bitmap, 0, sizeof(inferno_ramdisk_probe.block_bitmap));
     inferno_ramdisk_probe.total_accesses = 0;
     inferno_ramdisk_probe.total_bytes = 0;
@@ -95,31 +95,46 @@ bool inferno_ramdisk_probe_active(void)
     return inferno_ramdisk_probe.gate_enabled && inferno_ramdisk_probe.registered;
 }
 
-static void inferno_ramdisk_probe_report_header_context(void)
+static void inferno_ramdisk_probe_report_one_context(const char *region_name,
+                                                      InfernoRamdiskHeaderContext *hc)
 {
-    InfernoRamdiskHeaderContext *hc = &inferno_ramdisk_probe.header_context;
     int i;
 
     if (!hc->captured) {
-        info_report("[INFERNO-RAMDISK-HEADER-CONTEXT] not captured this run");
+        info_report("[INFERNO-HFSX-CONTEXT] region=%s not captured this run", region_name);
         return;
     }
 
-    info_report("[INFERNO-RAMDISK-HEADER-CONTEXT] source_va=0x%016" PRIx64
+    info_report("[INFERNO-HFSX-CONTEXT] region=%s source_va=0x%016" PRIx64
                " source_pa=0x%016" PRIx64 " access_size=%u kernel_slide=0x%016" PRIx64,
-               hc->source_va, hc->source_pa, hc->access_size, hc->kernel_slide);
-    info_report("[INFERNO-RAMDISK-HEADER-CONTEXT] cpu=%d el=%d pc=0x%016" PRIx64
+               region_name, hc->source_va, hc->source_pa, hc->access_size, hc->kernel_slide);
+    info_report("[INFERNO-HFSX-CONTEXT] region=%s cpu=%d el=%d pc=0x%016" PRIx64
                " sp=0x%016" PRIx64 " pstate=0x%016" PRIx64,
-               hc->cpu.cpu_index, hc->cpu.el, hc->cpu.pc, hc->cpu.sp, hc->cpu.pstate);
+               region_name, hc->cpu.cpu_index, hc->cpu.el, hc->cpu.pc, hc->cpu.sp,
+               hc->cpu.pstate);
     for (i = 0; i < 31; i++) {
-        info_report("[INFERNO-RAMDISK-HEADER-CONTEXT] X%d=0x%016" PRIx64, i, hc->cpu.x[i]);
+        info_report("[INFERNO-HFSX-CONTEXT] region=%s X%d=0x%016" PRIx64, region_name, i,
+                   hc->cpu.x[i]);
     }
-    info_report("[INFERNO-RAMDISK-HEADER-CONTEXT] frame chain (%d frames):",
+    info_report("[INFERNO-HFSX-CONTEXT] region=%s frame chain (%d frames):", region_name,
                hc->frame_chain.count);
     for (i = 0; i < hc->frame_chain.count; i++) {
-        info_report("[INFERNO-RAMDISK-HEADER-CONTEXT]   frame[%d] FP=0x%016" PRIx64
+        info_report("[INFERNO-HFSX-CONTEXT] region=%s   frame[%d] FP=0x%016" PRIx64
                    " LR=0x%016" PRIx64,
-                   i, hc->frame_chain.frames[i].fp, hc->frame_chain.frames[i].lr);
+                   region_name, i, hc->frame_chain.frames[i].fp, hc->frame_chain.frames[i].lr);
+    }
+}
+
+static void inferno_ramdisk_probe_report_header_context(void)
+{
+    int i;
+
+    for (i = 0; i < INFERNO_HFSX_REGION_COUNT; i++) {
+        InfernoHfsxRegion *r = &inferno_ramdisk_probe.regions[i];
+        if (!r->configured) {
+            continue;
+        }
+        inferno_ramdisk_probe_report_one_context(r->name, &r->context);
     }
 }
 
@@ -199,4 +214,67 @@ void inferno_ramdisk_probe_report(void)
 
     inferno_ramdisk_probe_report_header_context();
     inferno_ramdisk_probe_report_regions();
+}
+
+void inferno_mount_stage_report(void)
+{
+    InfernoPcProbeTarget *entry, *cmp, *matched, *ret;
+    bool probe_entered, sig_observed, sig_accepted;
+    int64_t probe_return = -1;
+    bool have_return = false;
+
+    if (!inferno_ramdisk_probe.gate_enabled) {
+        return;
+    }
+
+    entry = inferno_pc_probe_find("hfsx_probe_entry");
+    cmp = inferno_pc_probe_find("hfsx_signature_cmp");
+    matched = inferno_pc_probe_find("hfsx_signature_matched");
+    ret = inferno_pc_probe_find("hfsx_probe_return");
+
+    probe_entered = entry != NULL && entry->hit_count > 0;
+    sig_observed = cmp != NULL && cmp->hit_count > 0;
+    sig_accepted = matched != NULL && matched->hit_count > 0;
+    if (ret != NULL && ret->hit_count > 0 && ret->last_snapshot_valid) {
+        /* W22 is copied into X0 at the shared return point this PC sits at
+         * (mov x0, x22 immediately follows in the disassembly); X22 itself
+         * already holds the return value at the moment this hook fires. */
+        probe_return = (int64_t)(int32_t)ret->last_snapshot.x[22];
+        have_return = true;
+    }
+
+    info_report("[INFERNO-MOUNT-STAGES] HfsxProbeEntered: %s",
+               probe_entered ? "true" : "false");
+    info_report("[INFERNO-MOUNT-STAGES] HfsxSignatureObserved: %s",
+               sig_observed ? "true" : "false");
+    if (sig_observed && cmp->last_snapshot_valid) {
+        info_report("[INFERNO-MOUNT-STAGES]   observed X8 (byte-swapped signature)=0x%016"
+                   PRIx64, cmp->last_snapshot.x[8]);
+    }
+    info_report("[INFERNO-MOUNT-STAGES] HfsxSignatureAccepted: %s",
+               sig_accepted ? "true" : "false");
+    if (have_return) {
+        info_report("[INFERNO-MOUNT-STAGES] HfsxProbeReturn: %" PRIi64, probe_return);
+    } else {
+        info_report("[INFERNO-MOUNT-STAGES] HfsxProbeReturn: not captured");
+    }
+
+    info_report("[INFERNO-MOUNT-STAGES] MountrootEntered: not attempted this cycle");
+    info_report("[INFERNO-MOUNT-STAGES] HfsMountEntered: not attempted this cycle");
+    info_report("[INFERNO-MOUNT-STAGES] MountReturnCaptured: false");
+    info_report("[INFERNO-MOUNT-STAGES] MountReturnCode: not captured");
+
+    info_report("[INFERNO-MOUNT-STAGES] RootVnodeSelected: unknown (not attempted this cycle)");
+    info_report("[INFERNO-MOUNT-STAGES] RootMountSucceeded: unknown (not attempted this cycle)");
+
+    info_report("[INFERNO-MOUNT-STAGES] LastMountFunction: hfsx_probe_return "
+               "(unslid 0xfffffff00960c754) -- highest traced this cycle");
+    if (ret != NULL) {
+        info_report("[INFERNO-MOUNT-STAGES] LastMountPC: runtime 0x%016" PRIx64
+                   " unslid 0x%016" PRIx64, ret->runtime_pc, ret->unslid_pc);
+    }
+    info_report("[INFERNO-MOUNT-STAGES] LastMountError: %s",
+               have_return ? (probe_return == 0 ? "none (return 0)" : "nonzero return") :
+               "not captured");
+    info_report("[INFERNO-MOUNT-STAGES] ElapsedFromMountToReset: not measured this cycle");
 }

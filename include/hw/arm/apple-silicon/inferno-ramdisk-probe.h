@@ -62,6 +62,10 @@ typedef struct InfernoHfsxRegion {
     uint32_t read_count;
     uint64_t total_bytes;
     uint32_t unique_blocks;
+    /* One-time full-context capture (register+frame-chain) for this
+     * region's first observed read -- separate per region, each captured
+     * exactly once, not per access. */
+    InfernoRamdiskHeaderContext context;
 } InfernoHfsxRegion;
 
 typedef struct InfernoRamdiskProbeState {
@@ -75,8 +79,6 @@ typedef struct InfernoRamdiskProbeState {
     bool header_snapshot_taken;
     int unique_pc_count;
     InfernoRamdiskProbePc unique_pcs[INFERNO_RAMDISK_PROBE_MAX_UNIQUE_PCS];
-
-    InfernoRamdiskHeaderContext header_context;
 
     /* Block-aware accounting -- continues after event_count hits max_events. */
     uint8_t block_bitmap[INFERNO_RAMDISK_BITMAP_BYTES];
@@ -122,5 +124,14 @@ bool inferno_ramdisk_probe_active(void);
 /* Prints the unique-PC summary, header-context, and HFSX-region reports.
  * Called from the machine shutdown path. */
 void inferno_ramdisk_probe_report(void);
+
+/*
+ * Narrow mount-stage summary ([INFERNO-MOUNT-STAGES]), built from the
+ * hfsx_probe_entry/hfsx_signature_cmp/hfsx_signature_matched/
+ * hfsx_probe_return PC-probe targets registered in t8030.c. HFSX-signature
+ * fields are proven this cycle; mountroot/HFS-mount/root-vnode fields are
+ * explicitly reported as not attempted this cycle rather than guessed.
+ */
+void inferno_mount_stage_report(void);
 
 #endif

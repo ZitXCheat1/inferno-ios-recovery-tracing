@@ -12,8 +12,9 @@
 #define HW_ARM_APPLE_SILICON_INFERNO_PC_PROBE_H
 
 #include "qemu/osdep.h"
+#include "hw/misc/apple-silicon/smc.h"
 
-#define INFERNO_PC_PROBE_MAX_TARGETS 6
+#define INFERNO_PC_PROBE_MAX_TARGETS 9
 #define INFERNO_PC_PROBE_LABEL_LEN 32
 
 typedef struct InfernoPcProbeTarget {
@@ -28,6 +29,11 @@ typedef struct InfernoPcProbeTarget {
      * false (the original mailbox_helper behavior), only the lightweight
      * vcpu/pc/hit line is logged -- unchanged from the prior cycle. */
     bool capture_context;
+    /* Populated only when capture_context is true: the most recent hit's
+     * register snapshot, for cheap structured lookups (e.g. a shutdown
+     * report reading X22) without re-parsing log text. */
+    bool last_snapshot_valid;
+    AppleSMCCpuSnapshot last_snapshot;
     char label[INFERNO_PC_PROBE_LABEL_LEN];
 } InfernoPcProbeTarget;
 
@@ -51,5 +57,9 @@ void inferno_pc_probe_add(uint64_t unslid_pc, uint64_t slide, uint32_t max_hits,
  * never called at guest-execution time.
  */
 int inferno_pc_probe_match(uint64_t pc);
+
+/* Looks up a registered target by label. Returns NULL if not found or not
+ * yet registered. Safe to call from a shutdown/report path. */
+InfernoPcProbeTarget *inferno_pc_probe_find(const char *label);
 
 #endif

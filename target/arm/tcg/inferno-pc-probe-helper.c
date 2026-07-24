@@ -47,6 +47,8 @@ void helper_inferno_pc_probe_hit(CPUARMState *env, uint32_t idx)
         int i;
 
         apple_smc_capture_cpu_hook(cpu_index, &snap);
+        t->last_snapshot = snap;
+        t->last_snapshot_valid = true;
         info_report("[PLUGIN-PC-CONTEXT] label=%s pc=0x%016" PRIx64 " sp=0x%016" PRIx64
                    " pstate=0x%016" PRIx64 " el=%d",
                    t->label, snap.pc, snap.sp, snap.pstate, snap.el);
