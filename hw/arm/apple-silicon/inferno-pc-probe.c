@@ -14,6 +14,7 @@
 
 InfernoPcProbeTarget inferno_pc_probe_targets[INFERNO_PC_PROBE_MAX_TARGETS];
 int inferno_pc_probe_count;
+int inferno_pc_probe_dropped_count;
 
 void inferno_pc_probe_add(uint64_t unslid_pc, uint64_t slide, uint32_t max_hits,
                           const char *label, bool capture_context)
@@ -62,8 +63,11 @@ void inferno_pc_probe_add_ex(uint64_t unslid_pc, uint64_t slide, uint32_t max_hi
     }
 
     if (inferno_pc_probe_count >= INFERNO_PC_PROBE_MAX_TARGETS) {
-        warn_report("[PLUGIN-PC] probe table full (max %d), dropping target %s",
-                    INFERNO_PC_PROBE_MAX_TARGETS, label);
+        inferno_pc_probe_dropped_count++;
+        error_report("[INFERNO-PC-PROBE-TABLE] FATAL: probe table overflow "
+                     "(max %d, dropped=%d), target '%s' cannot be registered",
+                     INFERNO_PC_PROBE_MAX_TARGETS, inferno_pc_probe_dropped_count,
+                     label);
         return;
     }
 
@@ -110,4 +114,24 @@ InfernoPcProbeTarget *inferno_pc_probe_find(const char *label)
         }
     }
     return NULL;
+}
+
+bool inferno_pc_probe_table_summary(void)
+{
+    bool complete = (inferno_pc_probe_dropped_count == 0);
+
+    info_report("[INFERNO-PC-PROBE-TABLE] registered=%d maximum=%d "
+                "dropped=%d complete=%s",
+                inferno_pc_probe_count, INFERNO_PC_PROBE_MAX_TARGETS,
+                inferno_pc_probe_dropped_count,
+                complete ? "yes" : "NO");
+
+    if (!complete) {
+        error_report("[INFERNO-PC-PROBE-TABLE] FATAL: %d target(s) were "
+                     "dropped due to table overflow -- diagnostic boot "
+                     "cannot continue",
+                     inferno_pc_probe_dropped_count);
+    }
+
+    return complete;
 }

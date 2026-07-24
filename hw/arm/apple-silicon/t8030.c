@@ -338,6 +338,7 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
      * Not yet exposed as a -machine property/CLI argument (out of scope for
      * this feasibility cycle); a real configurable interface is future work.
      */
+    inferno_pc_probe_dropped_count = 0;
 #define INFERNO_PC_PROBE_MAILBOX_HELPER_UNSLID_PC 0xfffffff00830fe24ULL
     inferno_pc_probe_add(INFERNO_PC_PROBE_MAILBOX_HELPER_UNSLID_PC, g_virt_slide, 4,
                         "mailbox_helper", false);
@@ -539,6 +540,16 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
                                 "val_failure", true, false, -1, 0);
         inferno_pc_probe_add_ex(0xfffffff00960c754ULL, g_virt_slide, 2,
                                 "val_return", true, false, -1, 0);
+    }
+
+    /* Verify the probe target table is complete -- any dropped target is a
+     * fatal error that would silently corrupt the tracing data. */
+    if (!inferno_pc_probe_table_summary()) {
+        error_setg(&error_fatal,
+                   "[INFERNO-PC-PROBE-TABLE] probe table overflow detected "
+                   "(%d target(s) dropped) -- aborting diagnostic boot",
+                   inferno_pc_probe_dropped_count);
+        return;
     }
 
     g_phys_base = DRAM_BASE;

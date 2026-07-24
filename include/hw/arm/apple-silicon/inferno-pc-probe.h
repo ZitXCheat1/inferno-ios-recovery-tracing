@@ -14,11 +14,13 @@
 #include "qemu/osdep.h"
 #include "hw/misc/apple-silicon/smc.h"
 
-/* 29 targets are registered by the kernel-control-flow-probe profile
- * (1 mailbox + 12 frame-4 + 11 frame-5 + 5 validator). Sized with headroom
- * so a future addition does not silently hit the cap -- exceeding it only
- * warns and drops, which previously cost a wasted boot. */
-#define INFERNO_PC_PROBE_MAX_TARGETS 40
+/* 38 targets registered by the kernel-control-flow-probe profile alone
+ * (1 mailbox + 21 frame-4/frame-5/altval + 11 frame-5 + 5 validator).
+ * With ramdisk-read-probe enabled, 3 more are added (41 total). Sized at
+ * 48 to accommodate the full stable profile plus headroom. Exceeding the
+ * cap is a fatal error -- it previously cost a wasted boot through silent
+ * target drops. */
+#define INFERNO_PC_PROBE_MAX_TARGETS 48
 #define INFERNO_PC_PROBE_LABEL_LEN 40
 #define INFERNO_PC_PROBE_MAX_RECORDS 2
 
@@ -75,6 +77,7 @@ typedef struct InfernoPcProbeTarget {
 
 extern InfernoPcProbeTarget inferno_pc_probe_targets[INFERNO_PC_PROBE_MAX_TARGETS];
 extern int inferno_pc_probe_count;
+extern int inferno_pc_probe_dropped_count;
 
 /*
  * Registers a bounded probe target. runtime_pc = unslid_pc + slide (the same
@@ -105,6 +108,12 @@ int inferno_pc_probe_match(uint64_t pc);
 /* Looks up a registered target by label. Returns NULL if not found or not
  * yet registered. Safe to call from a shutdown/report path. */
 InfernoPcProbeTarget *inferno_pc_probe_find(const char *label);
+
+/* Prints [INFERNO-PC-PROBE-TABLE] with registered/maximum/dropped/complete.
+ * Returns true when the table is complete (zero drops), false when any
+ * target was silently dropped. Call this once after all registration is
+ * done. */
+bool inferno_pc_probe_table_summary(void);
 
 /* Convenience accessor for the first stored hit's register snapshot.
  * Returns NULL when the target never fired or captured no context. */
