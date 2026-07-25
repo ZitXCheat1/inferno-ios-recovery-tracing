@@ -1,0 +1,437 @@
+info: [INFERNO-BOOT] kernel path: C:\Users\IShowVexo\AppData\Local\IOSEmulator\Instances\711ba50c10d2\firmware/DeviceTree.n104ap.prepared.bin
+info: [INFERNO-BOOT] kernel file opened (size=42629)
+info: [INFERNO-COMMIT] component: im4p_payload_data
+info: [INFERNO-COMMIT] requested: 42568
+info: [INFERNO-COMMIT] process available commit (ullAvailPageFile): 3169021952
+info: [INFERNO-COMMIT] system commit total: 30483992576
+info: [INFERNO-COMMIT] system commit limit: 33653014528
+info: [INFERNO-COMMIT] system commit available: 3169021952
+info: [INFERNO-COMMIT] process private usage: 3251200000
+info: [INFERNO-BOOT] IM4P payload type: dtre
+info: [INFERNO-BOOT] compressed payload size: 42568
+info: [INFERNO-COMMIT] component: im4p_lzfse_decode_buffer
+info: [INFERNO-COMMIT] requested: 340544
+info: [INFERNO-COMMIT] process available commit (ullAvailPageFile): 3169021952
+info: [INFERNO-COMMIT] system commit total: 30483992576
+info: [INFERNO-COMMIT] system commit limit: 33653014528
+info: [INFERNO-COMMIT] system commit available: 3169021952
+info: [INFERNO-COMMIT] process private usage: 3251245056
+info: [INFERNO-BOOT] decompressed payload size: 219212 (LZFSE)
+info: [INFERNO-BOOT] kernel path: C:\Users\IShowVexo\AppData\Local\IOSEmulator\Instances\711ba50c10d2\firmware/kernelcache.n104ap.im4p
+info: [INFERNO-BOOT] kernel file opened (size=15680493)
+info: [INFERNO-COMMIT] component: im4p_payload_data
+info: [INFERNO-COMMIT] requested: 15680422
+info: [INFERNO-COMMIT] process available commit (ullAvailPageFile): 3133071360
+info: [INFERNO-COMMIT] system commit total: 30519943168
+info: [INFERNO-COMMIT] system commit limit: 33653014528
+info: [INFERNO-COMMIT] system commit available: 3133071360
+info: [INFERNO-COMMIT] process private usage: 3285278720
+info: [INFERNO-BOOT] IM4P payload type: krnl
+info: [INFERNO-BOOT] compressed payload size: 15680422
+info: [INFERNO-COMMIT] component: im4p_lzfse_decode_buffer
+info: [INFERNO-COMMIT] requested: 125443376
+info: [INFERNO-COMMIT] process available commit (ullAvailPageFile): 3149828096
+info: [INFERNO-COMMIT] system commit total: 30503186432
+info: [INFERNO-COMMIT] system commit limit: 33653014528
+info: [INFERNO-COMMIT] system commit available: 3149828096
+info: [INFERNO-COMMIT] process private usage: 3268460544
+info: [INFERNO-BOOT] decompressed payload size: 44907704 (LZFSE)
+info: [INFERNO-BOOT] Mach-O magic valid (0xFEEDFACF)
+info: [INFERNO-BOOT] Mach-O file type: 2
+info: [INFERNO-BOOT] kernel text base: 0xFFFFFFF007004000
+info: [INFERNO-BOOT] kernel physical base: 0xFFFFFFF006000000
+info: [INFERNO-BOOT] kernel segments loaded
+info: [INFERNO-BOOT] kernel Mach-O parsed and segments relocated
+info: [INFERNO-BOOT] build version resolved: 0xE0000
+info: iOS 14.0.0
+info: Kernel virtual low: 0xfffffff006000000
+info: Kernel virtual high: 0xfffffff009b8bcb8
+warning: ck_kp_root_auth_callback: failed to find pacibsp, trying to find old logic
+info: `bypass root authentication` patch applied in `__TEXT_EXEC`.
+info: `allow mounting root as R/W` patch applied in `__TEXT_EXEC`.
+`bypass root hash authentication` patch did not apply in `__TEXT_EXEC`.
+info: `disable APFS snapshots` patch applied in `__TEXT`.
+info: `allow SHA1 signatures in AMFI` patch applied in `__TEXT_EXEC`.
+`all binaries in TrustCache (AMFI)` patch did not apply in `__TEXT_EXEC`.
+info: `increase SCOT size to 0x10000 to use it as TRAC` patch applied in `__TEXT_EXEC`.
+info: `allow unsigned firmware in img4_firmware_evaluate` patch applied in `__TEXT_EXEC`.
+`allow remounting rootfs, union mounts (old)` patch did not apply in `__TEXT_EXEC`.
+info: `allow remounting rootfs, union mounts (new)` patch applied in `__TEXT_EXEC`.
+info: `force enable kprintf` patch applied in `__TEXT_EXEC`.
+`disable AMX (new)` patch did not apply in `__TEXT_EXEC`.
+info: `disable AMX` patch applied in `__TEXT_EXEC`.
+info: `bypass code signature checks` patch applied in `__TEXT_EXEC`.
+info: `enable hactivation` patch applied in `__TEXT`.
+info: ck_kp_tc_callback: found AMFI (Routine)
+info: `all binaries in trustcache` patch applied in `__PPLTEXT`.
+info: `bypass pmap_cs_enforce` patch applied in `__PPLTEXT`.
+info: [INFERNO-BOOT] trustcache path: C:\Users\IShowVexo\AppData\Local\IOSEmulator\Instances\711ba50c10d2\firmware/trustcache.n104ap.restore.im4p
+info: [INFERNO-BOOT] kernel path: C:\Users\IShowVexo\AppData\Local\IOSEmulator\Instances\711ba50c10d2\firmware/trustcache.n104ap.restore.im4p
+info: [INFERNO-BOOT] kernel file opened (size=5107)
+info: [INFERNO-COMMIT] component: im4p_payload_data
+info: [INFERNO-COMMIT] requested: 5084
+info: [INFERNO-COMMIT] process available commit (ullAvailPageFile): 3117133824
+info: [INFERNO-COMMIT] system commit total: 30535880704
+info: [INFERNO-COMMIT] system commit limit: 33653014528
+info: [INFERNO-COMMIT] system commit available: 3117133824
+info: [INFERNO-COMMIT] process private usage: 3315310592
+info: [INFERNO-BOOT] IM4P payload type: rtsc
+info: [INFERNO-BOOT] compressed payload size: 5084
+info: [INFERNO-BOOT] trustcache file opened
+info: [INFERNO-BOOT] trustcache container: IM4P
+info: [INFERNO-BOOT] trustcache payload type: rtsc
+info: [INFERNO-BOOT] trustcache payload size: 5084
+info: [INFERNO-BOOT] trustcache structure version: 1, entry_count: 230
+info: [INFERNO-BOOT] trustcache loaded (wrapped size=0x4000)
+warning: `reg` len mismatch; wanted: 8, actual: 16
+warning: `reg` len mismatch; wanted: 8, actual: 32
+info: [INFERNO-WDT] device created (cntfrq=24000000Hz)
+warning: `interrupts` len mismatch; wanted: 4, actual: 108
+warning: `interrupt-parent` len mismatch; wanted: 4, actual: 12
+warning: `interrupts` len mismatch; wanted: 4, actual: 96
+warning: `interrupt-parent` len mismatch; wanted: 4, actual: 12
+warning: `interrupts` len mismatch; wanted: 4, actual: 108
+warning: `interrupt-parent` len mismatch; wanted: 4, actual: 12
+info: No SEP firmware, falling back to simulated SEP
+audio: open mca.out, freq 44100, nchannels 2, fmt 3
+info: NVRAM not at /machine/peripheral/nvram, searching by type...
+info: Boot Mode: 1
+info: Auto Boot: false
+info: Boot Args: [-restore rd=md0 nand-enable-reformat=1 debug=0x8 -v]
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00830fe24 runtime_pc=0xfffffff01010fe24 slide=0x0000000007e00000 max_hits=4 label=mailbox_helper
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960dd2c runtime_pc=0xfffffff01140dd2c slide=0x0000000007e00000 max_hits=2 label=f4_entry
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960e13c runtime_pc=0xfffffff01140e13c slide=0x0000000007e00000 max_hits=2 label=f4_second_copy
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960e140 runtime_pc=0xfffffff01140e140 slide=0x0000000007e00000 max_hits=2 label=f4_after_copy
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960e478 runtime_pc=0xfffffff01140e478 slide=0x0000000007e00000 max_hits=2 label=f4_chk4442
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960e488 runtime_pc=0xfffffff01140e488 slide=0x0000000007e00000 max_hits=2 label=f4_gate_w25
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960e48c runtime_pc=0xfffffff01140e48c slide=0x0000000007e00000 max_hits=2 label=f4_field7c
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960e4a4 runtime_pc=0xfffffff01140e4a4 slide=0x0000000007e00000 max_hits=2 label=f4_path_4442ne
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960e4b4 runtime_pc=0xfffffff01140e4b4 slide=0x0000000007e00000 max_hits=2 label=f4_path_2b48eq
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960e49c runtime_pc=0xfffffff01140e49c slide=0x0000000007e00000 max_hits=2 label=f4_err_e49c
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960ec40 runtime_pc=0xfffffff01140ec40 slide=0x0000000007e00000 max_hits=2 label=f4_pre_validator_tbnz
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960ec60 runtime_pc=0xfffffff01140ec60 slide=0x0000000007e00000 max_hits=2 label=f4_bypass_ec60
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960ec5c runtime_pc=0xfffffff01140ec5c slide=0x0000000007e00000 max_hits=2 label=f4_validator_call
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960e554 runtime_pc=0xfffffff01140e554 slide=0x0000000007e00000 max_hits=2 label=f4_alt_dispatch
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00961d8d8 runtime_pc=0xfffffff01141d8d8 slide=0x0000000007e00000 max_hits=2 label=altval_entry
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00961d930 runtime_pc=0xfffffff01141d930 slide=0x0000000007e00000 max_hits=2 label=altval_hx_matched
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00961d938 runtime_pc=0xfffffff01141d938 slide=0x0000000007e00000 max_hits=2 label=altval_version_ok
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00961d96c runtime_pc=0xfffffff01141d96c slide=0x0000000007e00000 max_hits=2 label=altval_sig_fail
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00961d9bc runtime_pc=0xfffffff01141d9bc slide=0x0000000007e00000 max_hits=2 label=altval_success_ret
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00961d9ac runtime_pc=0xfffffff01141d9ac slide=0x0000000007e00000 max_hits=2 label=altval_error_ret
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960df20 runtime_pc=0xfffffff01140df20 slide=0x0000000007e00000 max_hits=2 label=f4_landing_df20
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960dfac runtime_pc=0xfffffff01140dfac slide=0x0000000007e00000 max_hits=2 label=f4_return
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960fd80 runtime_pc=0xfffffff01140fd80 slide=0x0000000007e00000 max_hits=2 label=f5_entry
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960fdf0 runtime_pc=0xfffffff01140fdf0 slide=0x0000000007e00000 max_hits=2 label=f5_tbnz_b16
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960fe68 runtime_pc=0xfffffff01140fe68 slide=0x0000000007e00000 max_hits=2 label=f5_b16_taken
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960fdf4 runtime_pc=0xfffffff01140fdf4 slide=0x0000000007e00000 max_hits=2 label=f5_b16_fall
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960fe24 runtime_pc=0xfffffff01140fe24 slide=0x0000000007e00000 max_hits=2 label=f5_cbz_w0
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960ff3c runtime_pc=0xfffffff01140ff3c slide=0x0000000007e00000 max_hits=2 label=f5_cbz_taken
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960fe28 runtime_pc=0xfffffff01140fe28 slide=0x0000000007e00000 max_hits=2 label=f5_cbz_fall
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960fe84 runtime_pc=0xfffffff01140fe84 slide=0x0000000007e00000 max_hits=2 label=f5_tbnz_b18
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff009610000 runtime_pc=0xfffffff011410000 slide=0x0000000007e00000 max_hits=2 label=f5_validator_c1
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff0096101a0 runtime_pc=0xfffffff0114101a0 slide=0x0000000007e00000 max_hits=2 label=f5_validator_c2
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff0096104c8 runtime_pc=0xfffffff0114104c8 slide=0x0000000007e00000 max_hits=2 label=f5_return
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960c640 runtime_pc=0xfffffff01140c640 slide=0x0000000007e00000 max_hits=2 label=val_entry
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960c7a8 runtime_pc=0xfffffff01140c7a8 slide=0x0000000007e00000 max_hits=2 label=val_hx_cmp
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960c7bc runtime_pc=0xfffffff01140c7bc slide=0x0000000007e00000 max_hits=2 label=val_success
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960c844 runtime_pc=0xfffffff01140c844 slide=0x0000000007e00000 max_hits=2 label=val_failure
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00960c754 runtime_pc=0xfffffff01140c754 slide=0x0000000007e00000 max_hits=2 label=val_return
+info: [INFERNO-PC-PROBE-TABLE] registered=38 maximum=48 dropped=0 complete=yes
+info: TrustCache Physical Base: 0x0000000802e00000
+info: [INFERNO-BOOT] trustcache load address: 0x0000000802e00000
+info: [INFERNO-MEM] trustcache bytes written: 16384
+info: [INFERNO-MEM] kernel bytes written (segments relocated to guest RAM)
+info: Kernel Virtual Base: 0xfffffff00c000000
+info: Kernel Physical Base: 0x0000000800000000
+info: Kernel Virtual Slide: 0x0000000007e00000
+info: Kernel Physical Slide: 0x0000000001e00000
+info: Kernel Entry Point: 0x0000000803f2c4e8
+info: [INFERNO-BOOT] ramdisk path: C:\Users\IShowVexo\AppData\Local\IOSEmulator\Instances\711ba50c10d2\firmware/ramdisk.n104ap.im4p
+info: [INFERNO-BOOT] kernel path: C:\Users\IShowVexo\AppData\Local\IOSEmulator\Instances\711ba50c10d2\firmware/ramdisk.n104ap.im4p
+info: [INFERNO-BOOT] kernel file opened (size=108034587)
+info: [INFERNO-COMMIT] component: im4p_payload_data
+info: [INFERNO-COMMIT] requested: 108034560
+info: [INFERNO-COMMIT] process available commit (ullAvailPageFile): 1396805632
+info: [INFERNO-COMMIT] system commit total: 32256208896
+info: [INFERNO-COMMIT] system commit limit: 33653014528
+info: [INFERNO-COMMIT] system commit available: 1396805632
+info: [INFERNO-COMMIT] process private usage: 4974096384
+info: [INFERNO-BOOT] IM4P payload type: rdsk
+info: [INFERNO-BOOT] compressed payload size: 108034560
+info: [INFERNO-BOOT] ramdisk file opened
+info: [INFERNO-BOOT] ramdisk container: IM4P
+info: [INFERNO-BOOT] ramdisk payload type: rdsk
+info: [INFERNO-BOOT] ramdisk source size: 108034560
+info: [INFERNO-BOOT] ramdisk prepared size: 108034560
+info: [INFERNO-BOOT] ramdisk host buffer ready
+info: [INFERNO-MEM] ramdisk address: 0x000000080598c000
+info: [INFERNO-MEM] ramdisk bytes written: 108034560
+info: TZ0 Physical Base: 0x000000080e000000
+info: SEPFW Physical Base: 0x000000081d000000
+info: SEPFW Size: 0x0000000001000000
+info: Device Tree Physical Base: 0x000000081e004000
+info: Device Tree Virtual Base: 0xfffffff02a004000
+info: Device Tree Size: 0x0000000000024000
+info: Top Of Kernel Data: 0x000000081e028000
+info: [INFERNO-MEM] devicetree address: 0x000000081e004000
+info: [INFERNO-MEM] devicetree bytes written: 147456
+info: Memory Size: 0x0000000077cc8000
+info: [INFERNO-CPU] reset completed (cpu_id=0)
+info: [INFERNO-CPU] initial PC: 0x0000000803f2c4e8
+info: [INFERNO-CPU] initial SP/boot_args: 0x000000081e000000
+info: [INFERNO-CPU] released (cpu 0 set on)
+info: [INFERNO-CPU] reset completed (cpu_id=1)
+info: [INFERNO-CPU] reset completed (cpu_id=2)
+info: [INFERNO-CPU] reset completed (cpu_id=3)
+info: [INFERNO-CPU] reset completed (cpu_id=0)
+info: [INFERNO-CPU] initial PC: 0x0000000803f2c4e8
+info: [INFERNO-CPU] initial SP/boot_args: 0x000000081e000000
+info: [INFERNO-CPU] released (cpu 0 set on)
+info: [INFERNO-CPU] reset completed (cpu_id=1)
+info: [INFERNO-CPU] reset completed (cpu_id=2)
+info: [INFERNO-CPU] reset completed (cpu_id=3)
+info: [INFERNO-WDT] enabled: system reset (reset_counter=240000000, timeout=10.0s, ctl=0x4)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-CONN] subsystem: hw/usb/hcd-tcp.c (TCP Remote USB Host)
+info: [INFERNO-CONN] requested socket type: unix
+info: [INFERNO-CONN] requested path/address: (default):0
+info: [INFERNO-CONN] connection role: host controller (guest USB device attach)
+info: [INFERNO-CONN] initialization result: failed
+info: [INFERNO-CONN] fallback attempted: none (non-fatal; USB host controller remains unattached for this session)
+UNIX sockets are not supported on Windows
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-RESET] guest reset requested (source: hw/misc/apple-silicon/smc.c apple_smc_mbse_write, MBSE key='rest')
+info: [INFERNO-SMC-RESET] reason=MBSE_rest (live callback CPU context — expected invalid, this callback runs on the async RTKit bottom half, not the originating vCPU thread)
+info: [INFERNO-SMC-RESET] live cpu=-1 (no valid CPU context, as expected)
+info: [INFERNO-SMC-RESET] provenance found: true
+info: [INFERNO-SMC-RESET] message sequence: 656
+info: [INFERNO-SMC-RESET] originating CPU: 1
+info: [INFERNO-SMC-RESET] originating PC: 0xfffffff01010fe34
+info: [INFERNO-SMC-RESET] originating LR: 0xfffffff01010b3bc
+info: [INFERNO-SMC-RESET] originating SP: 0xffffffe80ed73520
+info: [INFERNO-SMC-RESET] originating FP: 0xffffffe80ed73570
+info: [INFERNO-SMC-RESET] originating PSTATE: 0x0000000000402004 EL: 1
+info: [INFERNO-SMC-RESET] originating registers: X0=0xffffffe19be0fcf0 X1=0xffffffe80ed73580 X2=0xffffffe80ed73580 X3=0x0000000000000000 X4=0x0000000000000001
+info: [INFERNO-SMC-RESET] originating registers: X5=0x0000000000000000 X6=0xfffffff01029793c X7=0x0000000000000000 X8=0x4d42534500041011 X9=0x0000000000000020
+info: [INFERNO-SMC-RESET] originating registers: X10=0xffffffe80f6a0800 X11=0x0000000000008800 X12=0x000000000000007f X13=0x00000000ffffffff X14=0x0000000000000000
+info: [INFERNO-SMC-RESET] originating registers: X15=0x000000000000000a X16=0xfffffff00f5b1358 X17=0xfffffff00f5b1358 X18=0x0000000000000000 X19=0xffffffe19be0fcf0
+info: [INFERNO-SMC-RESET] originating registers: X20=0xffffffe80ed73580 X21=0x00000000e00002c7 X22=0x0000000000000001 X23=0xffffffe19be38410 X24=0x0000000000000001
+info: [INFERNO-SMC-RESET] originating registers: X25=0xcda1ffe19bbb93b0 X26=0xcda1ffe19be0fcf0 X27=0x0000000000000064 X28=0xffffffe19be239a8 X29=0xffffffe80ed73570
+info: [INFERNO-SMC-RESET] originating registers: X30=0xfffffff01010b3bc
+info: [INFERNO-SMC-RESET] endpoint: 32
+info: [INFERNO-SMC-RESET] enqueue time: 5103874064900ns (host), 144621016200ns (guest virtual)
+info: [INFERNO-SMC-RESET] dispatch time: 5103881564300ns (host)
+info: [INFERNO-SMC-RESET] frame chain (8 frames):
+info: [INFERNO-SMC-RESET]   frame[0] FP=0xffffffe80ed73570 LR=0xfffffff010130a80
+info: [INFERNO-SMC-RESET]   frame[1] FP=0xffffffe80ed73590 LR=0xfffffff010124348
+info: [INFERNO-SMC-RESET]   frame[2] FP=0xffffffe80ed735f0 LR=0xfffffff010296c3c
+info: [INFERNO-SMC-RESET]   frame[3] FP=0xffffffe80ed73640 LR=0xfffffff010298114
+info: [INFERNO-SMC-RESET]   frame[4] FP=0xffffffe80ed73670 LR=0xfffffff010297b5c
+info: [INFERNO-SMC-RESET]   frame[5] FP=0xffffffe80ed736d0 LR=0xfffffff00fe5c580
+info: [INFERNO-SMC-RESET]   frame[6] FP=0xffffffe80ed73740 LR=0xfffffff010297a98
+info: [INFERNO-SMC-RESET]   frame[7] FP=0xffffffe80ed73790 LR=0xfffffff0102a14ac
+info: [INFERNO-VTABLE] object_addr=0xffffffe19be0fcf0 vtable_addr=0xfffffff00f5b1358 slot_offset=0x5f8 raw_slot_value=0xfffffff01010fe24
+info: [INFERNO-SMC-RESET] prior SMC/RTKit pipeline events (most recent last):
+info: [INFERNO-SMC-RESET]   t=5098589306700ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=5098589327400ns stage=dispatch key='TP3d' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=5098589481200ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=5098589494500ns stage=dispatch key='TP4d' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=5098589701900ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=5098589712500ns stage=dispatch key='TP5d' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=5098589811000ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=5098589820900ns stage=dispatch key='B0AP' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=5098589961800ns stage=mmio_write key='    ' read value=0x00000000 cpu=1
+info: [INFERNO-SMC-RESET]   t=5098589974800ns stage=dispatch key='TV0s' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=5099633092200ns stage=mmio_write key='    ' read value=0x00000000 cpu=1
+info: [INFERNO-SMC-RESET]   t=5101606798400ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=5102528581400ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=5102528613600ns stage=dispatch key='TG0B' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=5102529617600ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=5102529640400ns stage=dispatch key='TP1d' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=5102530055500ns stage=mmio_write key='    ' read value=0x00000000 cpu=2
+info: [INFERNO-SMC-RESET]   t=5102530076600ns stage=dispatch key='TP2d' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=5102530304300ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=5102530329400ns stage=dispatch key='TP3d' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=5102530496800ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=5102530512300ns stage=dispatch key='TP4d' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=5102530630700ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=5102530642100ns stage=dispatch key='TP5d' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=5102530742900ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=5102530754800ns stage=dispatch key='B0AP' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=5102530862600ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=5102530874600ns stage=dispatch key='TV0s' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=5103575491300ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=5103874082400ns stage=mmio_write key='    ' read value=0x00000000 cpu=1
+info: [INFERNO-SMC-RESET]   t=5103874124800ns stage=dispatch key='MBSE' write value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=5103874127200ns stage=key_write key='MBSE' write value=0x72657374 cpu=-1
+info: [INFERNO-RUNSTATE] reset requested: guest-reset (value=7)
+info: [INFERNO-RUNSTATE] reboot_action: shutdown (-no-reboot)
+info: [INFERNO-RUNSTATE] -no-reboot converts this guest reset into a shutdown (cause preserved as guest-reset)
+info: [INFERNO-RUNSTATE] main loop terminating: shutdown cause guest-reset (value=7)
+info: [INFERNO-RESET] shutdown notifier fired, cause=guest-reset (value=7)
+info: [INFERNO-BOOT] === boot stage report ===
+info: [INFERNO-BOOT] highest stage reached: 0 (RamdiskArgumentParsed)
+info: [INFERNO-BOOT] === end boot stage report ===
+info: [INFERNO-HFSX-FRAME4] === frame-4 trace (0xfffffff00960dd2c-0xfffffff00960edb4) ===
+info: [INFERNO-HFSX-FRAME4] entered: REACHED (hits=1/2 unslid=0xfffffff00960dd2c runtime=0xfffffff01140dd2c)
+info: [INFERNO-HFSX-FRAME4]   f4_entry cpu=0 pc=0xfffffff01140dd2c sp=0xffffffe803ffb8e0 W0=0x9c2664d0 W20=0x00000000 W22=0x1180b7d8 W23=0x04005001 W25=0x0f15d3c3
+info: [INFERNO-HFSX-FRAME4]   f4_entry X0=0xffffffe19c2664d0 X8=0xffffffe803ffb8f0 X19=0xffffffe19c129e78 X20=0x0000000000000000 X23=0x0000000004005001 LR=0xfffffff01140fe24
+info: [INFERNO-HFSX-FRAME4]   f4_entry frame[0] FP=0xffffffe803ffb960 LR=0xfffffff00f9f15e4
+info: [INFERNO-HFSX-FRAME4]   f4_entry frame[1] FP=0xffffffe803ffbb30 LR=0xfffffff00fc3b700
+info: [INFERNO-HFSX-FRAME4]   f4_entry frame[2] FP=0xffffffe803ffbda0 LR=0xfffffff00f86ae0c
+info: [INFERNO-HFSX-FRAME4]   f4_entry frame[3] FP=0xffffffe803ffbf00 LR=0xfffffff00ff3095c
+info: [INFERNO-HFSX-FRAME4] second_copy_reached: REACHED (hits=1/2 unslid=0xfffffff00960e13c runtime=0xfffffff01140e13c)
+info: [INFERNO-HFSX-FRAME4]   f4_second_copy cpu=0 pc=0xfffffff01140e124 sp=0xffffffe803ffb790 W0=0x9bf65000 W20=0x9bf65000 W22=0x1180b7d8 W23=0x9c2664d0 W25=0x00000001
+info: [INFERNO-HFSX-FRAME4]   f4_second_copy X0=0xffffffe19bf65000 X8=0x0000000000000000 X19=0xffffffe19c129e78 X20=0xffffffe19bf65000 X23=0xffffffe19c2664d0 LR=0xfffffff01140e124
+info: [INFERNO-HFSX-FRAME4] second_copy_completed: REACHED (hits=1/2 unslid=0xfffffff00960e140 runtime=0xfffffff01140e140)
+info: [INFERNO-HFSX-FRAME4]   f4_after_copy cpu=0 pc=0xfffffff01140e140 sp=0xffffffe803ffb790 W0=0x9bf65000 W20=0x9bf65000 W22=0x1180b7d8 W23=0x9c2664d0 W25=0x00000001
+info: [INFERNO-HFSX-FRAME4]   f4_after_copy X0=0xffffffe19bf65000 X8=0x0000000000000000 X19=0xffffffe19c129e78 X20=0xffffffe19bf65000 X23=0xffffffe19c2664d0 LR=0xfffffff01140e140
+info: [INFERNO-HFSX-FRAME4] check_4442_reached: REACHED (hits=1/2 unslid=0xfffffff00960e478 runtime=0xfffffff01140e478)
+info: [INFERNO-HFSX-FRAME4]   f4_chk4442 cpu=0 pc=0xfffffff01140e470 sp=0xffffffe803ffb790 W0=0x00000000 W20=0x9bf65000 W22=0x1180b7d8 W23=0x9c2664d0 W25=0x00000000
+info: [INFERNO-HFSX-FRAME4]   f4_chk4442 X0=0x0000000000000000 X8=0x000000006a6534f0 X19=0xffffffe19c129e78 X20=0xffffffe19bf65000 X23=0xffffffe19c2664d0 LR=0xfffffff01140e470
+info: [INFERNO-HFSX-FRAME4]   f4_chk4442 mem[0xffffffe19bf65000]=0x0001008005005848 (low16=0x5848)
+info: [INFERNO-HFSX-FRAME4] gate_w25_reached: not reached (hits=0/2 unslid=0xfffffff00960e488 runtime=0xfffffff01140e488)
+info: [INFERNO-HFSX-FRAME4] field_7c_read: not reached (hits=0/2 unslid=0xfffffff00960e48c runtime=0xfffffff01140e48c)
+info: [INFERNO-HFSX-FRAME4] path_4442_ne: REACHED (hits=1/2 unslid=0xfffffff00960e4a4 runtime=0xfffffff01140e4a4)
+info: [INFERNO-HFSX-FRAME4]   f4_path_4442ne cpu=0 pc=0xfffffff01140e4a4 sp=0xffffffe803ffb790 W0=0x00000000 W20=0x9bf65000 W22=0x1180b7d8 W23=0x9c2664d0 W25=0x00000000
+info: [INFERNO-HFSX-FRAME4]   f4_path_4442ne X0=0x0000000000000000 X8=0x0000000000005848 X19=0xffffffe19c129e78 X20=0xffffffe19bf65000 X23=0xffffffe19c2664d0 LR=0xfffffff01140e470
+info: [INFERNO-HFSX-FRAME4] path_2b48_eq: not reached (hits=0/2 unslid=0xfffffff00960e4b4 runtime=0xfffffff01140e4b4)
+info: [INFERNO-HFSX-FRAME4] error_block_0xe49c: not reached (hits=0/2 unslid=0xfffffff00960e49c runtime=0xfffffff01140e49c)
+info: [INFERNO-HFSX-FRAME4] alt_validator_dispatch: REACHED (hits=1/2 unslid=0xfffffff00960e554 runtime=0xfffffff01140e554)
+info: [INFERNO-HFSX-FRAME4]   f4_alt_dispatch cpu=0 pc=0xfffffff01140e53c sp=0xffffffe803ffb790 W0=0x9bd9a170 W20=0x9bf65000 W22=0x1180b7d8 W23=0x9c2664d0 W25=0x00000000
+info: [INFERNO-HFSX-FRAME4]   f4_alt_dispatch X0=0xffffffe19bd9a170 X8=0x0000000006708000 X19=0xffffffe19c129e78 X20=0xffffffe19bf65000 X23=0xffffffe19c2664d0 LR=0xfffffff01140e470
+info: [INFERNO-HFSX-FRAME4]   f4_alt_dispatch mem[0xffffffe19bf65000]=0x0001008005005848 (low16=0x5848)
+info: [INFERNO-HFSX-FRAME4] pre_validator_tbnz_0xec40: REACHED (hits=1/2 unslid=0xfffffff00960ec40 runtime=0xfffffff01140ec40)
+info: [INFERNO-HFSX-FRAME4]   f4_pre_validator_tbnz cpu=0 pc=0xfffffff01140ec40 sp=0xffffffe803ffb790 W0=0x00000000 W20=0x9bf65000 W22=0x1180b7d8 W23=0x9c2664d0 W25=0x00000000
+info: [INFERNO-HFSX-FRAME4]   f4_pre_validator_tbnz X0=0x0000000000000000 X8=0x0000000000000000 X19=0xffffffe19c0fcbc0 X20=0xffffffe19bf65000 X23=0xffffffe19c2664d0 LR=0xfffffff01140ec40
+info: [INFERNO-HFSX-FRAME4] bypass_block_0xec60: REACHED (hits=1/2 unslid=0xfffffff00960ec60 runtime=0xfffffff01140ec60)
+info: [INFERNO-HFSX-FRAME4]   f4_bypass_ec60 cpu=0 pc=0xfffffff01140ec60 sp=0xffffffe803ffb790 W0=0x9bd9a170 W20=0x9bf65000 W22=0x1180b7d8 W23=0x9c2664d0 W25=0x00000000
+info: [INFERNO-HFSX-FRAME4]   f4_bypass_ec60 X0=0xffffffe19bd9a170 X8=0x0000000000000001 X19=0xffffffe19c0fcbc0 X20=0xffffffe19bf65000 X23=0xffffffe19c2664d0 LR=0xfffffff01140ec4c
+info: [INFERNO-HFSX-FRAME4] validator_call: not reached (hits=0/2 unslid=0xfffffff00960ec5c runtime=0xfffffff01140ec5c)
+info: [INFERNO-HFSX-FRAME4] landing_pad_0xdf20: not reached (hits=0/2 unslid=0xfffffff00960df20 runtime=0xfffffff01140df20)
+info: [INFERNO-HFSX-FRAME4] normal_return: REACHED (hits=1/2 unslid=0xfffffff00960dfac runtime=0xfffffff01140dfac)
+info: [INFERNO-HFSX-FRAME4]   f4_return cpu=0 pc=0xfffffff01140dfac sp=0xffffffe803ffb790 W0=0x117f0c68 W20=0x9bf65000 W22=0x1180b7d8 W23=0x9c2664d0 W25=0x00000000
+info: [INFERNO-HFSX-FRAME4]   f4_return X0=0xfffffff0117f0c68 X8=0x0000000000000000 X19=0xffffffe19c0fcbc0 X20=0xffffffe19bf65000 X23=0xffffffe19c2664d0 LR=0xfffffff01140ec7c
+info: [INFERNO-HFSX-FRAME4]   f4_return frame[0] FP=0xffffffe803ffb8d0 LR=0xfffffff01140fe24
+info: [INFERNO-HFSX-FRAME4]   f4_return frame[1] FP=0xffffffe803ffb960 LR=0xfffffff00f9f15e4
+info: [INFERNO-HFSX-FRAME4]   f4_return frame[2] FP=0xffffffe803ffbb30 LR=0xfffffff00fc3b700
+info: [INFERNO-HFSX-FRAME4]   f4_return frame[3] FP=0xffffffe803ffbda0 LR=0xfffffff00f86ae0c
+info: [INFERNO-HFSX-FRAME4]   f4_return frame[4] FP=0xffffffe803ffbf00 LR=0xfffffff00ff3095c
+info: [INFERNO-HFSX-FRAME4] path_classification: frame 4 DISPATCHES TO THE ALTERNATE VALIDATOR (0xfffffff00961d8d8, via 0xe554) and then BRANCHES AROUND the known validator: the tbnz at 0xfffffff00960ec50 is taken to 0xfffffff00960ec60, which jumps straight to the return block, skipping the bl at 0xec5c
+info: [INFERNO-HFSX-FRAME4] flags: entered=1 copied=1 gate_w25=0 path_4442ne=1 path_2b48eq=0 err_e49c=0 validator=0 pad=0 ret=1
+info: [INFERNO-HFSX-FRAME4] return_value(X28, moved into X0 by the instruction this hook precedes)=0x0000000000000000 (w=0x00000000)
+info: [INFERNO-HFSX-FRAME4] x0_before_mov (NOT the return value)=0xfffffff0117f0c68 W22=0x1180b7d8 W23=0x9c2664d0
+info: [INFERNO-HFSX-FRAME5] === frame-5 trace (0xfffffff00960fd80-0xfffffff009610510) ===
+info: [INFERNO-HFSX-FRAME5] entered: REACHED (hits=2/2 unslid=0xfffffff00960fd80 runtime=0xfffffff01140fd80)
+info: [INFERNO-HFSX-FRAME5]   f5_entry cpu=0 pc=0xfffffff01140fd80 sp=0xffffffe803ffb970 W0=0x9c129e78 W20=0x9c2664d0 W22=0x0f504000 W23=0x9c129e78 W25=0x0f15d3c3
+info: [INFERNO-HFSX-FRAME5]   f5_entry X0=0xffffffe19c129e78 X8=0x0000000000000061 X19=0xffffffe19c0af840 X20=0xffffffe19c2664d0 X23=0xffffffe19c129e78 LR=0xfffffff00f9f15e4
+info: [INFERNO-HFSX-FRAME5]   f5_entry frame[0] FP=0xffffffe803ffbb30 LR=0xfffffff00fc3b700
+info: [INFERNO-HFSX-FRAME5]   f5_entry frame[1] FP=0xffffffe803ffbda0 LR=0xfffffff00f86ae0c
+info: [INFERNO-HFSX-FRAME5]   f5_entry frame[2] FP=0xffffffe803ffbf00 LR=0xfffffff00ff3095c
+info: [INFERNO-HFSX-FRAME5] tbnz_w23_bit16_decision: REACHED (hits=2/2 unslid=0xfffffff00960fdf0 runtime=0xfffffff01140fdf0)
+info: [INFERNO-HFSX-FRAME5]   f5_tbnz_b16 cpu=0 pc=0xfffffff01140fdec sp=0xffffffe803ffb8e0 W0=0x04005001 W20=0x00000000 W22=0x1180b7d8 W23=0x04005001 W25=0x0f15d3c3
+info: [INFERNO-HFSX-FRAME5]   f5_tbnz_b16 X0=0x0000000004005001 X8=0x0000000004005001 X19=0xffffffe19c129e78 X20=0x0000000000000000 X23=0x0000000004005001 LR=0xfffffff01140fdec
+info: [INFERNO-HFSX-FRAME5] tbnz_b16_TAKEN_validator_side: REACHED (hits=1/2 unslid=0xfffffff00960fe68 runtime=0xfffffff01140fe68)
+info: [INFERNO-HFSX-FRAME5]   f5_b16_taken cpu=2 pc=0xfffffff01140fe68 sp=0xffffffe803efb820 W0=0x0401d009 W20=0x6d91f4d8 W22=0x9be5adc0 W23=0x0401d009 W25=0x00000001
+info: [INFERNO-HFSX-FRAME5]   f5_b16_taken X0=0x000000000401d009 X8=0x000000000401d009 X19=0xffffffe19c129e78 X20=0x000000016d91f4d8 X23=0x000000000401d009 LR=0xfffffff01140fdec
+info: [INFERNO-HFSX-FRAME5] tbnz_b16_FALLTHROUGH_frame4_side: REACHED (hits=1/2 unslid=0xfffffff00960fdf4 runtime=0xfffffff01140fdf4)
+info: [INFERNO-HFSX-FRAME5]   f5_b16_fall cpu=0 pc=0xfffffff01140fdf4 sp=0xffffffe803ffb8e0 W0=0x04005001 W20=0x00000000 W22=0x1180b7d8 W23=0x04005001 W25=0x0f15d3c3
+info: [INFERNO-HFSX-FRAME5]   f5_b16_fall X0=0x0000000004005001 X8=0x0000000004005001 X19=0xffffffe19c129e78 X20=0x0000000000000000 X23=0x0000000004005001 LR=0xfffffff01140fdec
+info: [INFERNO-HFSX-FRAME5] cbz_w0_after_frame4: REACHED (hits=1/2 unslid=0xfffffff00960fe24 runtime=0xfffffff01140fe24)
+info: [INFERNO-HFSX-FRAME5]   f5_cbz_w0 cpu=0 pc=0xfffffff01140fe24 sp=0xffffffe803ffb8e0 W0=0x00000000 W20=0x00000000 W22=0x1180b7d8 W23=0x04005001 W25=0x0f15d3c3
+info: [INFERNO-HFSX-FRAME5]   f5_cbz_w0 X0=0x0000000000000000 X8=0x0000000000000000 X19=0xffffffe19c129e78 X20=0x0000000000000000 X23=0x0000000004005001 LR=0xfffffff01140fe24
+info: [INFERNO-HFSX-FRAME5] cbz_w0_TAKEN_0xff3c: REACHED (hits=1/2 unslid=0xfffffff00960ff3c runtime=0xfffffff01140ff3c)
+info: [INFERNO-HFSX-FRAME5]   f5_cbz_taken cpu=0 pc=0xfffffff01140ff3c sp=0xffffffe803ffb8e0 W0=0x00000000 W20=0x00000000 W22=0x1180b7d8 W23=0x04005001 W25=0x0f15d3c3
+info: [INFERNO-HFSX-FRAME5]   f5_cbz_taken X0=0x0000000000000000 X8=0x0000000000000000 X19=0xffffffe19c129e78 X20=0x0000000000000000 X23=0x0000000004005001 LR=0xfffffff01140fe24
+info: [INFERNO-HFSX-FRAME5] cbz_w0_FALLTHROUGH_0xfe28: not reached (hits=0/2 unslid=0xfffffff00960fe28 runtime=0xfffffff01140fe28)
+info: [INFERNO-HFSX-FRAME5] tbnz_w23_bit18: REACHED (hits=1/2 unslid=0xfffffff00960fe84 runtime=0xfffffff01140fe84)
+info: [INFERNO-HFSX-FRAME5]   f5_tbnz_b18 cpu=2 pc=0xfffffff01140fe80 sp=0xffffffe803efb820 W0=0x9bd9a170 W20=0x9bd9a170 W22=0x9be5adc0 W23=0x0401d009 W25=0x00000001
+info: [INFERNO-HFSX-FRAME5]   f5_tbnz_b18 X0=0xffffffe19bd9a170 X8=0x000000000401d009 X19=0xffffffe19c129e78 X20=0xffffffe19bd9a170 X23=0x000000000401d009 LR=0xfffffff01140fe80
+info: [INFERNO-HFSX-FRAME5] validator_call1: not reached (hits=0/2 unslid=0xfffffff009610000 runtime=0xfffffff011410000)
+info: [INFERNO-HFSX-FRAME5] validator_call2: not reached (hits=0/2 unslid=0xfffffff0096101a0 runtime=0xfffffff0114101a0)
+info: [INFERNO-HFSX-FRAME5] normal_return: REACHED (hits=2/2 unslid=0xfffffff0096104c8 runtime=0xfffffff0114104c8)
+info: [INFERNO-HFSX-FRAME5]   f5_return cpu=0 pc=0xfffffff0114104c4 sp=0xffffffe803ffb8e0 W0=0x00000000 W20=0x00000000 W22=0x1180b7d8 W23=0x04005001 W25=0x0f15d3c3
+info: [INFERNO-HFSX-FRAME5]   f5_return X0=0x0000000000000000 X8=0x0000000000000002 X19=0xffffffe19c129e78 X20=0x0000000000000000 X23=0x0000000004005001 LR=0xfffffff0114104c4
+info: [INFERNO-HFSX-FRAME5]   f5_return frame[0] FP=0xffffffe803ffb960 LR=0xfffffff00f9f15e4
+info: [INFERNO-HFSX-FRAME5]   f5_return frame[1] FP=0xffffffe803ffbb30 LR=0xfffffff00fc3b700
+info: [INFERNO-HFSX-FRAME5]   f5_return frame[2] FP=0xffffffe803ffbda0 LR=0xfffffff00f86ae0c
+info: [INFERNO-HFSX-FRAME5]   f5_return frame[3] FP=0xffffffe803ffbf00 LR=0xfffffff00ff3095c
+info: [INFERNO-HFSX-FRAME5] path_classification: frame 5 BYPASSES both validator callsites: the tbnz w23,#0x10 at 0xfffffff00960fdf0 fell through to 0xfffffff00960fdf4 (the frame-4-calling side). Per the static CFG, NEITHER successor of the post-frame-4 cbz at 0xfffffff00960fe24 can reach either validator callsite -- so this one branch structurally excludes them.
+info: [INFERNO-HFSX-FRAME5] flags: entered=1 tbnz_b16=1 b16_taken=1 b16_fall=1 cbz=1 cbz_taken=1 cbz_fall=0 v1=0 v2=0 ret=1
+info: [INFERNO-HFSX-FRAME5] w23_at_decisive_tbnz=0x04005001 tested_bit=16 bit_value=0
+info: [INFERNO-HFSX-FRAME5] w0_at_cbz (frame-4 return value)=0x00000000
+info: [INFERNO-HFSX-FRAME5] return_x0=0x0000000000000000 return_w0=0x00000000 return_w22=0x1180b7d8 return_w23=0x04005001
+info: [INFERNO-HFSX-VALIDATOR] === known validator (0xfffffff00960c640) ===
+info: [INFERNO-HFSX-VALIDATOR] ValidatorEntered: not reached (hits=0/2 unslid=0xfffffff00960c640 runtime=0xfffffff01140c640)
+info: [INFERNO-HFSX-VALIDATOR] HxCompared: not reached (hits=0/2 unslid=0xfffffff00960c7a8 runtime=0xfffffff01140c7a8)
+info: [INFERNO-HFSX-VALIDATOR] SuccessSelected: not reached (hits=0/2 unslid=0xfffffff00960c7bc runtime=0xfffffff01140c7bc)
+info: [INFERNO-HFSX-VALIDATOR] FailureSelected: not reached (hits=0/2 unslid=0xfffffff00960c844 runtime=0xfffffff01140c844)
+info: [INFERNO-HFSX-VALIDATOR] ValidatorReturnCaptured: not reached (hits=0/2 unslid=0xfffffff00960c754 runtime=0xfffffff01140c754)
+info: [INFERNO-HFSX-ALTVALIDATOR] === alternate validator (0xfffffff00961d8d8) ===
+info: [INFERNO-HFSX-ALTVALIDATOR] AltValidatorEntered: REACHED (hits=2/2 unslid=0xfffffff00961d8d8 runtime=0xfffffff01141d8d8)
+info: [INFERNO-HFSX-ALTVALIDATOR]   altval_entry cpu=0 pc=0xfffffff01141d8d8 sp=0xffffffe803ffb790 W0=0x9bd9a170 W20=0x9bf65000 W22=0x1180b7d8 W23=0x9c2664d0 W25=0x00000000
+info: [INFERNO-HFSX-ALTVALIDATOR]   altval_entry X0=0xffffffe19bd9a170 X8=0x0000000006708000 X19=0xffffffe19c129e78 X20=0xffffffe19bf65000 X23=0xffffffe19c2664d0 LR=0xfffffff01140e558
+info: [INFERNO-HFSX-ALTVALIDATOR]   altval_entry mem[0xffffffe19bf65000]=0x0001008005005848 (low16=0x5848)
+info: [INFERNO-HFSX-ALTVALIDATOR]   altval_entry frame[0] FP=0xffffffe803ffb8d0 LR=0xfffffff01140fe24
+info: [INFERNO-HFSX-ALTVALIDATOR]   altval_entry frame[1] FP=0xffffffe803ffb960 LR=0xfffffff00f9f15e4
+info: [INFERNO-HFSX-ALTVALIDATOR]   altval_entry frame[2] FP=0xffffffe803ffbb30 LR=0xfffffff00fc3b700
+info: [INFERNO-HFSX-ALTVALIDATOR]   altval_entry frame[3] FP=0xffffffe803ffbda0 LR=0xfffffff00f86ae0c
+info: [INFERNO-HFSX-ALTVALIDATOR]   altval_entry frame[4] FP=0xffffffe803ffbf00 LR=0xfffffff00ff3095c
+info: [INFERNO-HFSX-ALTVALIDATOR] HxMatched: REACHED (hits=2/2 unslid=0xfffffff00961d930 runtime=0xfffffff01141d930)
+info: [INFERNO-HFSX-ALTVALIDATOR]   altval_hx_matched cpu=0 pc=0xfffffff01141d930 sp=0xffffffe803ffb770 W0=0x9bd9a170 W20=0x9bf65000 W22=0x1180b7d8 W23=0x9c2664d0 W25=0x00000000
+info: [INFERNO-HFSX-ALTVALIDATOR]   altval_hx_matched X0=0xffffffe19bd9a170 X8=0x0000000000000005 X19=0xffffffe19c129e78 X20=0xffffffe19bf65000 X23=0xffffffe19c2664d0 LR=0xfffffff01140e558
+info: [INFERNO-HFSX-ALTVALIDATOR] VersionAccepted: REACHED (hits=2/2 unslid=0xfffffff00961d938 runtime=0xfffffff01141d938)
+info: [INFERNO-HFSX-ALTVALIDATOR]   altval_version_ok cpu=0 pc=0xfffffff01141d938 sp=0xffffffe803ffb770 W0=0x9bd9a170 W20=0x9bf65000 W22=0x1180b7d8 W23=0x9c2664d0 W25=0x00000000
+info: [INFERNO-HFSX-ALTVALIDATOR]   altval_version_ok X0=0xffffffe19bd9a170 X8=0x0000000000000005 X19=0xffffffe19c129e78 X20=0xffffffe19bf65000 X23=0xffffffe19c2664d0 LR=0xfffffff01140e558
+info: [INFERNO-HFSX-ALTVALIDATOR] SignatureFailure: not reached (hits=0/2 unslid=0xfffffff00961d96c runtime=0xfffffff01141d96c)
+info: [INFERNO-HFSX-ALTVALIDATOR] SuccessReturn_w0_0: REACHED (hits=2/2 unslid=0xfffffff00961d9bc runtime=0xfffffff01141d9bc)
+info: [INFERNO-HFSX-ALTVALIDATOR]   altval_success_ret cpu=0 pc=0xfffffff01141d9bc sp=0xffffffe803ffb770 W0=0x9bd9a170 W20=0x9bf65000 W22=0x1180b7d8 W23=0x9c2664d0 W25=0x00000000
+info: [INFERNO-HFSX-ALTVALIDATOR]   altval_success_ret X0=0xffffffe19bd9a170 X8=0x0000000000001000 X19=0xffffffe19c129e78 X20=0xffffffe19bf65000 X23=0xffffffe19c2664d0 LR=0xfffffff01140e558
+info: [INFERNO-HFSX-ALTVALIDATOR] ErrorReturn_w0_0x16: not reached (hits=0/2 unslid=0xfffffff00961d9ac runtime=0xfffffff01141d9ac)
+info: [INFERNO-HFSX-ALTVALIDATOR] flags: entered=1 hx_matched=1 version_ok=1 sig_fail=0 success_ret=1 error_ret=0
+info: [INFERNO-HFSX-ALTVALIDATOR] header_pointer=0xffffffe19bf65000 first8=0x0001008005005848 sig_bytes=48 58 (HX) version_le=0x0500
+info: [INFERNO-HFSX-ALTVALIDATOR] entry X0(context)=0xffffffe19bd9a170 X1(header ptr)=0xffffffe19bf65000 caller_LR=0xfffffff01140e558
+info: [INFERNO-HFSX-ALTVALIDATOR] classification: SIGNATURE ACCEPTED (reached the w0=0 success return)
+info: [INFERNO-HFSX-TO-SMC] === HFS-to-SMC correlation ===
+info: [INFERNO-HFSX-TO-SMC] last_hfs_event=f5_return last_hfs_ts_us=4978388865
+info: [INFERNO-HFSX-TO-SMC] smc_reset_ts_us=5103961020 elapsed_last_hfs_to_reset_us=125572155
+info: [INFERNO-HFSX-TO-SMC] elapsed_frame4_entry_to_reset_us=139590752
+info: [INFERNO-HFSX-TO-SMC] elapsed_frame5_entry_to_reset_us=139590811
+info: [INFERNO-HFSX-TO-SMC] frame4_returned=true frame5_returned=true
+info: [INFERNO-HFSX-TO-SMC] interpretation: HFS processing completed well before the reset (>1s gap) -- the reset is NOT interrupting an in-progress HFS operation
+info: [INFERNO-TRACE] === trace report ===
+info: [INFERNO-TRACE] hooks: 0 active
+info: [INFERNO-TRACE] processes: 0 tracked
+info: [INFERNO-TRACE] === end trace report ===
+info: [INFERNO-RESET] CPU 0: halted=1 pc=0xfffffff00ff31a14 pstate=0x00402004 el=1
+info: [INFERNO-RESET] CPU 1: halted=0 pc=0xfffffff010110d00 pstate=0x00402004 el=1
+info: [INFERNO-RESET] CPU 2: halted=1 pc=0xfffffff00ff31a14 pstate=0x00402004 el=1
+info: [INFERNO-RESET] CPU 3: halted=1 pc=0xfffffff00ff31a14 pstate=0x00402004 el=1
+info: [INFERNO-RUNSTATE] final process exit code: 0

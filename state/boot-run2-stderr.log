@@ -1,0 +1,273 @@
+info: [INFERNO-BOOT] kernel path: C:\Users\IShowVexo\AppData\Local\IOSEmulator\Instances\711ba50c10d2\firmware/DeviceTree.n104ap.prepared.bin
+info: [INFERNO-BOOT] kernel file opened (size=42629)
+info: [INFERNO-COMMIT] component: im4p_payload_data
+info: [INFERNO-COMMIT] requested: 42568
+info: [INFERNO-COMMIT] process available commit (ullAvailPageFile): 1818841088
+info: [INFERNO-COMMIT] system commit total: 30754050048
+info: [INFERNO-COMMIT] system commit limit: 32572891136
+info: [INFERNO-COMMIT] system commit available: 1818841088
+info: [INFERNO-COMMIT] process private usage: 3251052544
+info: [INFERNO-BOOT] IM4P payload type: dtre
+info: [INFERNO-BOOT] compressed payload size: 42568
+info: [INFERNO-COMMIT] component: im4p_lzfse_decode_buffer
+info: [INFERNO-COMMIT] requested: 340544
+info: [INFERNO-COMMIT] process available commit (ullAvailPageFile): 1818841088
+info: [INFERNO-COMMIT] system commit total: 30754050048
+info: [INFERNO-COMMIT] system commit limit: 32572891136
+info: [INFERNO-COMMIT] system commit available: 1818841088
+info: [INFERNO-COMMIT] process private usage: 3251097600
+info: [INFERNO-BOOT] decompressed payload size: 219212 (LZFSE)
+info: [INFERNO-BOOT] kernel path: C:\Users\IShowVexo\AppData\Local\IOSEmulator\Instances\711ba50c10d2\firmware/kernelcache.n104ap.im4p
+info: [INFERNO-BOOT] kernel file opened (size=15680493)
+info: [INFERNO-COMMIT] component: im4p_payload_data
+info: [INFERNO-COMMIT] requested: 15680422
+info: [INFERNO-COMMIT] process available commit (ullAvailPageFile): 1856102400
+info: [INFERNO-COMMIT] system commit total: 30716788736
+info: [INFERNO-COMMIT] system commit limit: 32572891136
+info: [INFERNO-COMMIT] system commit available: 1856102400
+info: [INFERNO-COMMIT] process private usage: 3285110784
+info: [INFERNO-BOOT] IM4P payload type: krnl
+info: [INFERNO-BOOT] compressed payload size: 15680422
+info: [INFERNO-COMMIT] component: im4p_lzfse_decode_buffer
+info: [INFERNO-COMMIT] requested: 125443376
+info: [INFERNO-COMMIT] process available commit (ullAvailPageFile): 1872785408
+info: [INFERNO-COMMIT] system commit total: 30700105728
+info: [INFERNO-COMMIT] system commit limit: 32572891136
+info: [INFERNO-COMMIT] system commit available: 1872785408
+info: [INFERNO-COMMIT] process private usage: 3268296704
+info: [INFERNO-BOOT] decompressed payload size: 44907704 (LZFSE)
+info: [INFERNO-BOOT] Mach-O magic valid (0xFEEDFACF)
+info: [INFERNO-BOOT] Mach-O file type: 2
+info: [INFERNO-BOOT] kernel text base: 0xFFFFFFF007004000
+info: [INFERNO-BOOT] kernel physical base: 0xFFFFFFF006000000
+info: [INFERNO-BOOT] kernel segments loaded
+info: [INFERNO-BOOT] kernel Mach-O parsed and segments relocated
+info: [INFERNO-BOOT] build version resolved: 0xE0000
+info: iOS 14.0.0
+info: Kernel virtual low: 0xfffffff006000000
+info: Kernel virtual high: 0xfffffff009b8bcb8
+warning: ck_kp_root_auth_callback: failed to find pacibsp, trying to find old logic
+info: `bypass root authentication` patch applied in `__TEXT_EXEC`.
+info: `allow mounting root as R/W` patch applied in `__TEXT_EXEC`.
+`bypass root hash authentication` patch did not apply in `__TEXT_EXEC`.
+info: `disable APFS snapshots` patch applied in `__TEXT`.
+info: `allow SHA1 signatures in AMFI` patch applied in `__TEXT_EXEC`.
+`all binaries in TrustCache (AMFI)` patch did not apply in `__TEXT_EXEC`.
+info: `increase SCOT size to 0x10000 to use it as TRAC` patch applied in `__TEXT_EXEC`.
+info: `allow unsigned firmware in img4_firmware_evaluate` patch applied in `__TEXT_EXEC`.
+`allow remounting rootfs, union mounts (old)` patch did not apply in `__TEXT_EXEC`.
+info: `allow remounting rootfs, union mounts (new)` patch applied in `__TEXT_EXEC`.
+info: `force enable kprintf` patch applied in `__TEXT_EXEC`.
+`disable AMX (new)` patch did not apply in `__TEXT_EXEC`.
+info: `disable AMX` patch applied in `__TEXT_EXEC`.
+info: `bypass code signature checks` patch applied in `__TEXT_EXEC`.
+info: `enable hactivation` patch applied in `__TEXT`.
+info: ck_kp_tc_callback: found AMFI (Routine)
+info: `all binaries in trustcache` patch applied in `__PPLTEXT`.
+info: `bypass pmap_cs_enforce` patch applied in `__PPLTEXT`.
+info: [INFERNO-BOOT] trustcache path: C:\Users\IShowVexo\AppData\Local\IOSEmulator\Instances\711ba50c10d2\firmware/trustcache.n104ap.restore.im4p
+info: [INFERNO-BOOT] kernel path: C:\Users\IShowVexo\AppData\Local\IOSEmulator\Instances\711ba50c10d2\firmware/trustcache.n104ap.restore.im4p
+info: [INFERNO-BOOT] kernel file opened (size=5107)
+info: [INFERNO-COMMIT] component: im4p_payload_data
+info: [INFERNO-COMMIT] requested: 5084
+info: [INFERNO-COMMIT] process available commit (ullAvailPageFile): 1829056512
+info: [INFERNO-COMMIT] system commit total: 30743834624
+info: [INFERNO-COMMIT] system commit limit: 32572891136
+info: [INFERNO-COMMIT] system commit available: 1829056512
+info: [INFERNO-COMMIT] process private usage: 3315142656
+info: [INFERNO-BOOT] IM4P payload type: rtsc
+info: [INFERNO-BOOT] compressed payload size: 5084
+info: [INFERNO-BOOT] trustcache file opened
+info: [INFERNO-BOOT] trustcache container: IM4P
+info: [INFERNO-BOOT] trustcache payload type: rtsc
+info: [INFERNO-BOOT] trustcache payload size: 5084
+info: [INFERNO-BOOT] trustcache structure version: 1, entry_count: 230
+info: [INFERNO-BOOT] trustcache loaded (wrapped size=0x4000)
+warning: `reg` len mismatch; wanted: 8, actual: 16
+warning: `reg` len mismatch; wanted: 8, actual: 32
+info: [INFERNO-WDT] device created (cntfrq=24000000Hz)
+warning: `interrupts` len mismatch; wanted: 4, actual: 108
+warning: `interrupt-parent` len mismatch; wanted: 4, actual: 12
+warning: `interrupts` len mismatch; wanted: 4, actual: 96
+warning: `interrupt-parent` len mismatch; wanted: 4, actual: 12
+warning: `interrupts` len mismatch; wanted: 4, actual: 108
+warning: `interrupt-parent` len mismatch; wanted: 4, actual: 12
+info: No SEP firmware, falling back to simulated SEP
+audio: open mca.out, freq 44100, nchannels 2, fmt 3
+info: NVRAM not at /machine/peripheral/nvram, searching by type...
+info: Boot Mode: 1
+info: Auto Boot: false
+info: Boot Args: [-restore rd=md0 nand-enable-reformat=1 kernel-control-flow-probe=on debug=0x8 -v]
+info: [PLUGIN-PC] registered target unslid_pc=0xfffffff00830fe24 runtime_pc=0xfffffff01170fe24 slide=0x0000000009400000 max_hits=4 label=mailbox_helper
+info: [INFERNO-PC-PROBE-TABLE] registered=1 maximum=48 dropped=0 complete=yes
+info: TrustCache Physical Base: 0x0000000802400000
+info: [INFERNO-BOOT] trustcache load address: 0x0000000802400000
+info: [INFERNO-MEM] trustcache bytes written: 16384
+info: [INFERNO-MEM] kernel bytes written (segments relocated to guest RAM)
+info: Kernel Virtual Base: 0xfffffff00e000000
+info: Kernel Physical Base: 0x0000000800000000
+info: Kernel Virtual Slide: 0x0000000009400000
+info: Kernel Physical Slide: 0x0000000001400000
+info: Kernel Entry Point: 0x000000080352c4e8
+info: [INFERNO-BOOT] ramdisk path: C:\Users\IShowVexo\AppData\Local\IOSEmulator\Instances\711ba50c10d2\firmware/ramdisk.n104ap.im4p
+info: [INFERNO-BOOT] kernel path: C:\Users\IShowVexo\AppData\Local\IOSEmulator\Instances\711ba50c10d2\firmware/ramdisk.n104ap.im4p
+info: [INFERNO-BOOT] kernel file opened (size=108034587)
+info: [INFERNO-COMMIT] component: im4p_payload_data
+info: [INFERNO-COMMIT] requested: 108034560
+info: [INFERNO-COMMIT] process available commit (ullAvailPageFile): 1023254528
+info: [INFERNO-COMMIT] system commit total: 32629760000
+info: [INFERNO-COMMIT] system commit limit: 33653014528
+info: [INFERNO-COMMIT] system commit available: 1023254528
+info: [INFERNO-COMMIT] process private usage: 4974497792
+info: [INFERNO-BOOT] IM4P payload type: rdsk
+info: [INFERNO-BOOT] compressed payload size: 108034560
+info: [INFERNO-BOOT] ramdisk file opened
+info: [INFERNO-BOOT] ramdisk container: IM4P
+info: [INFERNO-BOOT] ramdisk payload type: rdsk
+info: [INFERNO-BOOT] ramdisk source size: 108034560
+info: [INFERNO-BOOT] ramdisk prepared size: 108034560
+info: [INFERNO-BOOT] ramdisk host buffer ready
+info: [INFERNO-MEM] ramdisk address: 0x0000000804f8c000
+info: [INFERNO-MEM] ramdisk bytes written: 108034560
+info: TZ0 Physical Base: 0x000000080c000000
+info: SEPFW Physical Base: 0x000000081b000000
+info: SEPFW Size: 0x0000000001000000
+info: Device Tree Physical Base: 0x000000081c004000
+info: Device Tree Virtual Base: 0xfffffff02a004000
+info: Device Tree Size: 0x0000000000024000
+info: Top Of Kernel Data: 0x000000081c028000
+info: [INFERNO-MEM] devicetree address: 0x000000081c004000
+info: [INFERNO-MEM] devicetree bytes written: 147456
+info: Memory Size: 0x0000000077cc8000
+info: [INFERNO-CPU] reset completed (cpu_id=0)
+info: [INFERNO-CPU] initial PC: 0x000000080352c4e8
+info: [INFERNO-CPU] initial SP/boot_args: 0x000000081c000000
+info: [INFERNO-CPU] released (cpu 0 set on)
+info: [INFERNO-CPU] reset completed (cpu_id=1)
+info: [INFERNO-CPU] reset completed (cpu_id=2)
+info: [INFERNO-CPU] reset completed (cpu_id=3)
+info: [INFERNO-CPU] reset completed (cpu_id=0)
+info: [INFERNO-CPU] initial PC: 0x000000080352c4e8
+info: [INFERNO-CPU] initial SP/boot_args: 0x000000081c000000
+info: [INFERNO-CPU] released (cpu 0 set on)
+info: [INFERNO-CPU] reset completed (cpu_id=1)
+info: [INFERNO-CPU] reset completed (cpu_id=2)
+info: [INFERNO-CPU] reset completed (cpu_id=3)
+info: [INFERNO-WDT] enabled: system reset (reset_counter=240000000, timeout=10.0s, ctl=0x4)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-CONN] subsystem: hw/usb/hcd-tcp.c (TCP Remote USB Host)
+info: [INFERNO-CONN] requested socket type: unix
+info: [INFERNO-CONN] requested path/address: (default):0
+info: [INFERNO-CONN] connection role: host controller (guest USB device attach)
+info: [INFERNO-CONN] initialization result: failed
+info: [INFERNO-CONN] fallback attempted: none (non-fatal; USB host controller remains unattached for this session)
+UNIX sockets are not supported on Windows
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-WDT] watchdog kicked: system (deadline in 240000000 ticks / 10.0s)
+info: [INFERNO-RESET] guest reset requested (source: hw/misc/apple-silicon/smc.c apple_smc_mbse_write, MBSE key='rest')
+info: [INFERNO-SMC-RESET] reason=MBSE_rest (live callback CPU context — expected invalid, this callback runs on the async RTKit bottom half, not the originating vCPU thread)
+info: [INFERNO-SMC-RESET] live cpu=-1 (no valid CPU context, as expected)
+info: [INFERNO-SMC-RESET] provenance found: true
+info: [INFERNO-SMC-RESET] message sequence: 646
+info: [INFERNO-SMC-RESET] originating CPU: 3
+info: [INFERNO-SMC-RESET] originating PC: 0xfffffff01170fe34
+info: [INFERNO-SMC-RESET] originating LR: 0xfffffff01170b3bc
+info: [INFERNO-SMC-RESET] originating SP: 0xffffffe80e883520
+info: [INFERNO-SMC-RESET] originating FP: 0xffffffe80e883570
+info: [INFERNO-SMC-RESET] originating PSTATE: 0x0000000000402004 EL: 1
+info: [INFERNO-SMC-RESET] originating registers: X0=0xffffffe19b784330 X1=0xffffffe80e883580 X2=0xffffffe80e883580 X3=0x0000000000000000 X4=0x0000000000000001
+info: [INFERNO-SMC-RESET] originating registers: X5=0x0000000000000000 X6=0xfffffff01189793c X7=0x0000000000000000 X8=0x4d42534500049011 X9=0x0000000000000020
+info: [INFERNO-SMC-RESET] originating registers: X10=0xffffffe80e98c800 X11=0x0000000000008800 X12=0x000000000000007f X13=0x00000000ffffffff X14=0x0000000000000000
+info: [INFERNO-SMC-RESET] originating registers: X15=0x000000000000000a X16=0xfffffff010bb1358 X17=0xfffffff010bb1358 X18=0x0000000000000000 X19=0xffffffe19b784330
+info: [INFERNO-SMC-RESET] originating registers: X20=0xffffffe80e883580 X21=0x00000000e00002c7 X22=0x0000000000000001 X23=0xffffffe19b5ed870 X24=0x0000000000000001
+info: [INFERNO-SMC-RESET] originating registers: X25=0xcda1ffe19b5db200 X26=0xcda1ffe19b784330 X27=0x0000000000000064 X28=0xffffffe19b794398 X29=0xffffffe80e883570
+info: [INFERNO-SMC-RESET] originating registers: X30=0xfffffff01170b3bc
+info: [INFERNO-SMC-RESET] endpoint: 32
+info: [INFERNO-SMC-RESET] enqueue time: 4878447818200ns (host), 140940304800ns (guest virtual)
+info: [INFERNO-SMC-RESET] dispatch time: 4878454761000ns (host)
+info: [INFERNO-SMC-RESET] frame chain (8 frames):
+info: [INFERNO-SMC-RESET]   frame[0] FP=0xffffffe80e883570 LR=0xfffffff011730a80
+info: [INFERNO-SMC-RESET]   frame[1] FP=0xffffffe80e883590 LR=0xfffffff011724348
+info: [INFERNO-SMC-RESET]   frame[2] FP=0xffffffe80e8835f0 LR=0xfffffff011896c3c
+info: [INFERNO-SMC-RESET]   frame[3] FP=0xffffffe80e883640 LR=0xfffffff011898114
+info: [INFERNO-SMC-RESET]   frame[4] FP=0xffffffe80e883670 LR=0xfffffff011897b5c
+info: [INFERNO-SMC-RESET]   frame[5] FP=0xffffffe80e8836d0 LR=0xfffffff01145c580
+info: [INFERNO-SMC-RESET]   frame[6] FP=0xffffffe80e883740 LR=0xfffffff011897a98
+info: [INFERNO-SMC-RESET]   frame[7] FP=0xffffffe80e883790 LR=0xfffffff0118a14ac
+info: [INFERNO-VTABLE] object_addr=0xffffffe19b784330 vtable_addr=0xfffffff010bb1358 slot_offset=0x5f8 raw_slot_value=0xfffffff01170fe24
+info: [INFERNO-SMC-RESET] prior SMC/RTKit pipeline events (most recent last):
+info: [INFERNO-SMC-RESET]   t=4872308401600ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=4872308423700ns stage=dispatch key='TP3d' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=4872308593700ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=4872308611000ns stage=dispatch key='TP4d' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=4872308930100ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=4872308948400ns stage=dispatch key='TP5d' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=4872309245300ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=4872309263400ns stage=dispatch key='B0AP' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=4872309529300ns stage=mmio_write key='    ' read value=0x00000000 cpu=1
+info: [INFERNO-SMC-RESET]   t=4872309540800ns stage=dispatch key='TV0s' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=4873364424300ns stage=mmio_write key='    ' read value=0x00000000 cpu=1
+info: [INFERNO-SMC-RESET]   t=4875338366700ns stage=mmio_write key='    ' read value=0x00000000 cpu=1
+info: [INFERNO-SMC-RESET]   t=4876259053100ns stage=mmio_write key='    ' read value=0x00000000 cpu=2
+info: [INFERNO-SMC-RESET]   t=4876259342100ns stage=dispatch key='TG0B' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=4876262618200ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=4876262663100ns stage=dispatch key='TP1d' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=4876262903000ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=4876262916300ns stage=dispatch key='TP2d' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=4876263066600ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=4876263079800ns stage=dispatch key='TP3d' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=4876263234700ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=4876263245000ns stage=dispatch key='TP4d' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=4876263392600ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=4876263403000ns stage=dispatch key='TP5d' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=4876263547900ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=4876263562100ns stage=dispatch key='B0AP' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=4876263709200ns stage=mmio_write key='    ' read value=0x00000000 cpu=0
+info: [INFERNO-SMC-RESET]   t=4876263722200ns stage=dispatch key='TV0s' read value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=4877316922300ns stage=mmio_write key='    ' read value=0x00000000 cpu=2
+info: [INFERNO-SMC-RESET]   t=4878447833600ns stage=mmio_write key='    ' read value=0x00000000 cpu=3
+info: [INFERNO-SMC-RESET]   t=4878447876400ns stage=dispatch key='MBSE' write value=0x00000000 cpu=-1
+info: [INFERNO-SMC-RESET]   t=4878447879000ns stage=key_write key='MBSE' write value=0x72657374 cpu=-1
+info: [INFERNO-RUNSTATE] reset requested: guest-reset (value=7)
+info: [INFERNO-RUNSTATE] reboot_action: shutdown (-no-reboot)
+info: [INFERNO-RUNSTATE] -no-reboot converts this guest reset into a shutdown (cause preserved as guest-reset)
+info: [INFERNO-RUNSTATE] main loop terminating: shutdown cause guest-reset (value=7)
+info: [INFERNO-RESET] shutdown notifier fired, cause=guest-reset (value=7)
+info: [INFERNO-BOOT] === boot stage report ===
+info: [INFERNO-BOOT] highest stage reached: 0 (RamdiskArgumentParsed)
+info: [INFERNO-BOOT] === end boot stage report ===
+info: [INFERNO-HFSX-FRAME4] kernel-control-flow-probe not enabled this run
+info: [INFERNO-TRACE] === trace report ===
+info: [INFERNO-TRACE] hooks: 0 active
+info: [INFERNO-TRACE] processes: 0 tracked
+info: [INFERNO-TRACE] === end trace report ===
+info: [INFERNO-RESET] CPU 0: halted=1 pc=0xfffffff011531a14 pstate=0x00402004 el=1
+info: [INFERNO-RESET] CPU 1: halted=1 pc=0xfffffff011531a14 pstate=0x00402004 el=1
+info: [INFERNO-RESET] CPU 2: halted=1 pc=0xfffffff011531a14 pstate=0x00402004 el=1
+info: [INFERNO-RESET] CPU 3: halted=0 pc=0xfffffff011710d00 pstate=0x00402004 el=1
+info: [INFERNO-RUNSTATE] final process exit code: 0
