@@ -60,6 +60,19 @@ typedef enum {
     BOOT_STAGE_COUNT,
 } BootStageId;
 
+/*
+ * [INFERNO-PC-PROBE-PROFILE] Selects which disjoint probe target set
+ * t8030_load_kernelcache() registers. Replaces the single combined
+ * kernel-control-flow-probe flag -- see the switch in
+ * t8030_load_kernelcache() for what each profile registers.
+ */
+typedef enum {
+    INFERNO_CONTROL_FLOW_PROFILE_NONE = 0,
+    INFERNO_CONTROL_FLOW_PROFILE_LAUNCHD,
+    INFERNO_CONTROL_FLOW_PROFILE_RESTORED_UPDATE,
+    INFERNO_CONTROL_FLOW_PROFILE_RESET_ATTRIBUTION,
+} InfernoControlFlowProfile;
+
 typedef struct BootStageRecord {
     bool reached;
     int64_t timestamp_ns;
@@ -120,7 +133,7 @@ typedef struct {
     bool force_dfu;
     bool ramdisk_read_probe;
     bool hfsx_destination_load_probe;
-    bool kernel_control_flow_probe;
+    InfernoControlFlowProfile control_flow_profile;
     uint32_t board_id;
     uint32_t chip_revision;
     USBTCPRemoteConnType usb_conn_type;

@@ -140,6 +140,20 @@ bool inferno_pc_probe_table_summary(void)
     return complete;
 }
 
+bool inferno_pc_probe_profile_report(const char *profile_name,
+                                     int requested_count)
+{
+    bool complete = (inferno_pc_probe_dropped_count == 0);
+
+    info_report("[INFERNO-PC-PROBE-PROFILE] Profile:%s Capacity:%d "
+                "Requested:%d Registered:%d Dropped:%d Complete:%s",
+                profile_name, INFERNO_PC_PROBE_MAX_TARGETS, requested_count,
+                inferno_pc_probe_count, inferno_pc_probe_dropped_count,
+                complete ? "yes" : "NO");
+
+    return complete;
+}
+
 void inferno_pc_probe_aggregate_counters(void)
 {
     /*

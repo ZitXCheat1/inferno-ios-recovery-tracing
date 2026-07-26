@@ -391,241 +391,84 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
     }
 
     /*
-     * [INFERNO-HFSX-CONTROL-FLOW] This cycle: replaces the previous cycle's
-     * hfsx_probe_entry/signature_cmp/signature_matched/probe_return hooks
-     * (all directly on 0xfffffff00960c640, which never fired in two
-     * independent runs) with hooks at frame[4]'s and frame[5]'s own
-     * decision points -- found by fully disassembling both functions this
-     * cycle. All still exact-PC, bounded, capture_context=true; none of
-     * this is a per-load helper, so it is deliberately NOT gated by
-     * ramdisk-read-probe -- this is exactly the low-overhead
-     * kernel-control-flow-probe profile the task asks for.
+     * [INFERNO-PC-PROBE-PROFILE] Focused per-goal probe profiles.
      *
-     * frame[4] = 0xfffffff00960dd2c-0xfffffff00960edb4 (the function whose
-     * captured LR, 0x3a8, sits before all its calls into the validator).
-     * frame4_post_second_copy_check sits at the ldrh that reads the
-     * SECOND copy's destination register (x20) for a 0x4442/0x2b48 check
-     * whose relationship to the just-copied buffer could not be resolved
-     * statically (too much intervening code between the copy at 0xe13c and
-     * this check at 0xe478 to prove x20 is unchanged by hand) -- this hook
-     * lets a live run answer it directly by capturing X20 itself.
+     * The combined kernel-control-flow-probe flag (Frame-4/Frame-5/HFSX
+     * validator/PE_init_platform hooks, 47 targets) proved HFSX signature
+     * acceptance, Frame-4 and Frame-5 return success, and bsd_init
+     * entry/return -- that evidence is retired from active registration
+     * now that it is proven; it remains reconstructable from
+     * artifacts/frame4-cfg.json, artifacts/frame5-cfg.json and git history
+     * (commit 7761485 and earlier). Retracing it is explicitly out of
+     * scope unless a genuine regression appears.
+     *
+     * This cycle's goal -- proving launchd exec return, PID 1 assignment,
+     * and the AppleSMC reset owner -- needs a disjoint, much smaller set of
+     * hooks per sub-goal, so the table is no longer populated by one
+     * all-or-nothing flag. `kernel-control-flow-profile` selects exactly
+     * one of:
+     *   launchd            -- bsd_init return, launchd exec path/return,
+     *                          PID 1, image mapping, first instruction.
+     *   restored-update     -- restored_update job/exec/mapping/entry (Phase 6).
+     *   reset-attribution   -- PID/process tracking, wait/retry/shutdown,
+     *                          reset APIs (Phase 9/10).
+     * Tracing stays off by default (profile "off").
      */
-    /*
-     * All addresses below are basic-block boundaries taken directly from the
-     * CFGs generated this cycle (artifacts/frame4-cfg.json,
-     * artifacts/frame5-cfg.json), which were built by re-disassembling the
-     * current kernelcache and verifying every branch destination -- not
-     * carried over by hand.
-     *
-     * Branch direction is proven by hooking BOTH successors of each decisive
-     * branch, never by reading NZCV (ARM TCG keeps the flags in
-     * env->NF/ZF/CF/VF, so a snapshot's pstate NZCV is stale).
-     *
-     * "Decisive" here has an exact meaning, computed from the CFG: a branch
-     * where one successor can still reach a validator callsite and the other
-     * provably cannot.
-     */
-    if (t8030->kernel_control_flow_probe) {
-        /* ---- frame 4: 0xfffffff00960dd2c .. 0xfffffff00960edb4 ---- */
-        inferno_pc_probe_add_ex(0xfffffff00960dd2cULL, g_virt_slide, 2,
-                                "f4_entry", true, true, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00960e13cULL, g_virt_slide, 2,
-                                "f4_second_copy", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00960e140ULL, g_virt_slide, 2,
-                                "f4_after_copy", true, false, -1, 0);
-        /* ldrh w8,[x20] -- the 0x4442 comparison operand; also probe [x20] */
-        inferno_pc_probe_add_ex(0xfffffff00960e478ULL, g_virt_slide, 2,
-                                "f4_chk4442", true, false, 20, 0);
-        /* DECISIVE: cbnz w25 -> 0xe49c (cannot reach validator) vs
-         * fallthrough 0xe48c (can). */
-        inferno_pc_probe_add_ex(0xfffffff00960e488ULL, g_virt_slide, 2,
-                                "f4_gate_w25", true, false, -1, 0);
-        /* ldrh w8,[x20,#0x7c] -- the 0x2b48 comparison operand. */
-        inferno_pc_probe_add_ex(0xfffffff00960e48cULL, g_virt_slide, 2,
-                                "f4_field7c", true, false, 20, 0x7c);
-        /* Both successors of the 0x4442 b.ne at 0xe484. */
-        inferno_pc_probe_add_ex(0xfffffff00960e4a4ULL, g_virt_slide, 2,
-                                "f4_path_4442ne", true, false, -1, 0);
-        /* DECISIVE successor: 0x2b48 matched -> continues toward validator. */
-        inferno_pc_probe_add_ex(0xfffffff00960e4b4ULL, g_virt_slide, 2,
-                                "f4_path_2b48eq", true, false, -1, 0);
-        /* DECISIVE successor: the w28=0x16 error block; provably CANNOT
-         * reach the validator (verified by CFG reachability). */
-        inferno_pc_probe_add_ex(0xfffffff00960e49cULL, g_virt_slide, 2,
-                                "f4_err_e49c", true, true, -1, 0);
-        /*
-         * Run-1 evidence showed frame 4 returned via 0xdfac without ever
-         * touching the 0xdf20 landing pad, and the CFG says 0xdfac has
-         * exactly one predecessor that does not require 0xdf20: the block
-         * at 0xec60. That block is entered by the tbnz at 0xec50 being
-         * TAKEN -- which jumps over the known validator call at 0xec5c.
-         * These two hooks turn that CFG deduction into a direct
-         * observation.
-         */
-        inferno_pc_probe_add_ex(0xfffffff00960ec40ULL, g_virt_slide, 2,
-                                "f4_pre_validator_tbnz", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00960ec60ULL, g_virt_slide, 2,
-                                "f4_bypass_ec60", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00960ec5cULL, g_virt_slide, 2,
-                                "f4_validator_call", true, true, 0, 0);
-        /*
-         * ALTERNATE VALIDATOR, resolved this cycle (one level deeper, per
-         * the single-new-level allowance). frame 4 dispatches here at
-         * 0xe554 on the 0x4442-not-equal path. 0xfffffff00961d8d8 has the
-         * same dual-signature structure as the previously-known validator:
-         * ldrh [x1] / rev / cmp against 0x4858 ("HX") then 0x482b ("H+"),
-         * plus a version check (0x500 on the HX side). X1 is the header
-         * pointer, so the mem probe reads the signature the guest itself
-         * is about to compare.
-         */
-        inferno_pc_probe_add_ex(0xfffffff00960e554ULL, g_virt_slide, 2,
-                                "f4_alt_dispatch", true, false, 20, 0);
-        inferno_pc_probe_add_ex(0xfffffff00961d8d8ULL, g_virt_slide, 2,
-                                "altval_entry", true, true, 1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00961d930ULL, g_virt_slide, 2,
-                                "altval_hx_matched", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00961d938ULL, g_virt_slide, 2,
-                                "altval_version_ok", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00961d96cULL, g_virt_slide, 2,
-                                "altval_sig_fail", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00961d9bcULL, g_virt_slide, 2,
-                                "altval_success_ret", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00961d9acULL, g_virt_slide, 2,
-                                "altval_error_ret", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00960df20ULL, g_virt_slide, 2,
-                                "f4_landing_df20", true, true, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00960dfacULL, g_virt_slide, 2,
-                                "f4_return", true, true, -1, 0);
+    {
+        const char *profile_name = "off";
+        int profile_requested = 1; /* mailbox_helper, registered above regardless
+                                     * of profile -- shared SMC provenance. */
 
-        /* ---- frame 5: 0xfffffff00960fd80 .. 0xfffffff009610510 ---- */
-        inferno_pc_probe_add_ex(0xfffffff00960fd80ULL, g_virt_slide, 2,
-                                "f5_entry", true, true, -1, 0);
-        /*
-         * THE decisive frame-5 branch, per CFG reachability: tbnz w23,#0x10.
-         * Taken -> 0xfe68, from which a validator callsite IS reachable.
-         * Fallthrough -> 0xfdf4, the side that calls frame 4 -- and from
-         * which NEITHER validator callsite is reachable at all. Hooking both
-         * successors proves which side ran without reading stale flags.
-         */
-        inferno_pc_probe_add_ex(0xfffffff00960fdf0ULL, g_virt_slide, 2,
-                                "f5_tbnz_b16", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00960fe68ULL, g_virt_slide, 2,
-                                "f5_b16_taken", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00960fdf4ULL, g_virt_slide, 2,
-                                "f5_b16_fall", true, false, -1, 0);
-        /* The post-frame-4-call cbz w0 and both of its successors. */
-        inferno_pc_probe_add_ex(0xfffffff00960fe24ULL, g_virt_slide, 2,
-                                "f5_cbz_w0", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00960ff3cULL, g_virt_slide, 2,
-                                "f5_cbz_taken", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00960fe28ULL, g_virt_slide, 2,
-                                "f5_cbz_fall", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00960fe84ULL, g_virt_slide, 2,
-                                "f5_tbnz_b18", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff009610000ULL, g_virt_slide, 2,
-                                "f5_validator_c1", true, true, 0, 0);
-        inferno_pc_probe_add_ex(0xfffffff0096101a0ULL, g_virt_slide, 2,
-                                "f5_validator_c2", true, true, 0, 0);
-        inferno_pc_probe_add_ex(0xfffffff0096104c8ULL, g_virt_slide, 2,
-                                "f5_return", true, true, -1, 0);
+        switch (t8030->control_flow_profile) {
+        case INFERNO_CONTROL_FLOW_PROFILE_LAUNCHD:
+            profile_name = "launchd";
+            /*
+             * bsd_init return: already-proven checkpoint, retained here
+             * only as the entry condition for this profile's own targets
+             * (exec return / PID 1 / image mapping / first instruction --
+             * Phase 1-4 work, added as each is resolved).
+             */
+            inferno_pc_probe_add_ex(0xfffffff007e3b9c0ULL, g_virt_slide, 2,
+                                    "bsd_init_return", true, true, -1, 0);
+            profile_requested++;
+            /*
+             * launchd exec path reached: fires on the "/sbin/launchd"
+             * string reference in the execve path. This proves the path
+             * was reached, NOT that exec succeeded -- see Phase 1, which
+             * must locate the real exec callsite/return before any
+             * "launchd succeeded" claim is made.
+             */
+            inferno_pc_probe_add_ex(0xfffffff007E6F7A0ULL, g_virt_slide, 2,
+                                    "launchd_exec_path_reached", true, true,
+                                    -1, 0);
+            profile_requested++;
+            break;
+        case INFERNO_CONTROL_FLOW_PROFILE_RESTORED_UPDATE:
+            profile_name = "restored-update";
+            /* Phase 6 (restored_update startup) hooks land here once the
+             * job/exec/mapping/entry callsites are resolved. */
+            break;
+        case INFERNO_CONTROL_FLOW_PROFILE_RESET_ATTRIBUTION:
+            profile_name = "reset-attribution";
+            inferno_pc_probe_add_ex(0xfffffff0081344B4ULL, g_virt_slide, 2,
+                                    "initproc_exited", true, true, -1, 0);
+            profile_requested++;
+            inferno_pc_probe_add_ex(0xfffffff007A6A884ULL, g_virt_slide, 2,
+                                    "kernel_bootstrap_result", true, true,
+                                    -1, 0);
+            profile_requested++;
+            break;
+        case INFERNO_CONTROL_FLOW_PROFILE_NONE:
+        default:
+            break;
+        }
 
-        /*
-         * ---- PE_init_platform post-HFS hooks (Phase 2) ----
-         *
-         * Frame-5 is called indirectly (BLR through function pointer), so
-         * there is no static BL instruction to hook. The Frame-5 entry probe
-         * at 0x960fd80 already captures x30 (the PAC-signed return address
-         * in the caller) and the frame chain.
-         *
-         * After Frame-5 returns (via retab at 0x96104c8), execution
-         * continues in PE_init_platform. We hook:
-         *   - f5_return: already captures x0 (return value=0) and frame chain
-         *   - pe_init_return: the ret/retab that exits PE_init_platform
-         *     back into bsd_init (identified from the frame chain LR in
-         *     the previous run: frame[1] LR = 0xfffffff00fc3b700 =
-         *     bsd_init+0x111c)
-         *
-         * The Frame-5 return value (x0=0) is the HFS validation result.
-         * PE_init_platform tests this and either continues or panics.
-         * We hook the return to capture the final state.
-         *
-         * LR 0xfffffff00f9f15e4 (runtime) falls in __DATA_CONST (PAC-signed),
-         * so we cannot resolve the exact PE_init_platform instruction statically.
-         * The f5_return probe's frame chain gives us the continuation address.
-         */
-
-        /* ---- bsd_init progress checkpoints (Phase 3/4) ----
-         *
-         * Disassembly of bsd_init at 0xfffffff007e3a5e4 (size ~0x9DC bytes)
-         * reveals the exact callsites:
-         *
-         * 0xfffffff007e3a5e4  bsd_init entry (function prologue)
-         * 0xfffffff007e3b6fc  bl PE_init_platform        (+0x1118)
-         * 0xfffffff007e3b700  cbz w0, ...                (+0x111C) return check
-         * 0xfffffff007e3b720  bl PE continued setup      (+0x113C)
-         * 0xfffffff007e3b7c4  bl PE_init_panic_hooks    (+0x11E0)
-         * 0xfffffff007e3b7d0  bl PE_parse_boot_argn     (+0x11EC)
-         * 0xfffffff007e3b8a8  bl PE_init_iokit          (+0x12C4)
-         * 0xfffffff007e3b8d8  bl IOPlatformExpertDevice (+0x12F4)
-         * 0xfffffff007e3b938  bl IOService::probe       (+0x1354)
-         * 0xfffffff007e3bad8  bl IOKit tree walk        (+0x14F4)
-         * 0xfffffff007e3b9c0  ret                       (bsd_init return)
-         */
-        inferno_pc_probe_add_ex(0xfffffff007e3a5e4ULL, g_virt_slide, 2,
-                                "bsd_init_entry", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff007e3b6fcULL, g_virt_slide, 2,
-                                "bsd_pe_init_plat_call", true, true, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff007e3b700ULL, g_virt_slide, 2,
-                                "bsd_pe_init_plat_ret_check", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff007e3b8a8ULL, g_virt_slide, 2,
-                                "bsd_pe_init_iokit", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff007e3b8d8ULL, g_virt_slide, 2,
-                                "bsd_io_platform_init", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff007e3b938ULL, g_virt_slide, 2,
-                                "bsd_io_service_probe", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff007e3b9c0ULL, g_virt_slide, 2,
-                                "bsd_init_return", true, true, -1, 0);
-
-        /* ---- post-bsd_init: launchd exec and kernel bootstrap ----
-         *
-         * After bsd_init returns, kernel_bootstrap continues:
-         * 1. /sbin/launchd is exec'd (load_init_program, inlined into bsd_init)
-         * 2. init process runs until it exits or panics
-         * 3. kernel_bootstrap logs result and potentially triggers SMC reset
-         *
-         * Addresses from kernelcache disassembly (unslid):
-         * 0xfffffff007E6F7A0  /sbin/launchd string ref in execve path
-         * 0xfffffff0081344B4  "initproc exited" string ref
-         * 0xfffffff007A6A884  "kernel_bootstrap: result" string ref
-         */
-        inferno_pc_probe_add_ex(0xfffffff007E6F7A0ULL, g_virt_slide, 2,
-                                "launchd_exec", true, true, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff0081344B4ULL, g_virt_slide, 2,
-                                "initproc_exited", true, true, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff007A6A884ULL, g_virt_slide, 2,
-                                "kernel_bootstrap_result", true, true, -1, 0);
-
-        /* ---- validator: registered but dormant unless actually reached ---- */
-        inferno_pc_probe_add_ex(0xfffffff00960c640ULL, g_virt_slide, 2,
-                                "val_entry", true, true, 0, 0);
-        inferno_pc_probe_add_ex(0xfffffff00960c7a8ULL, g_virt_slide, 2,
-                                "val_hx_cmp", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00960c7bcULL, g_virt_slide, 2,
-                                "val_success", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00960c844ULL, g_virt_slide, 2,
-                                "val_failure", true, false, -1, 0);
-        inferno_pc_probe_add_ex(0xfffffff00960c754ULL, g_virt_slide, 2,
-                                "val_return", true, false, -1, 0);
-    }
-
-    /* Verify the probe target table is complete -- any dropped target is a
-     * fatal error that would silently corrupt the tracing data. */
-    if (!inferno_pc_probe_table_summary()) {
-        error_setg(&error_fatal,
-                   "[INFERNO-PC-PROBE-TABLE] probe table overflow detected "
-                   "(%d target(s) dropped) -- aborting diagnostic boot",
-                   inferno_pc_probe_dropped_count);
-        return;
+        if (!inferno_pc_probe_profile_report(profile_name, profile_requested)) {
+            error_setg(&error_fatal,
+                       "[INFERNO-PC-PROBE-PROFILE] profile '%s' dropped "
+                       "target(s) -- aborting diagnostic boot", profile_name);
+            return;
+        }
     }
 
     /* Mark registration complete so the matcher can distinguish
@@ -3671,12 +3514,49 @@ static char *t8030_get_boot_mode(Object *obj, Error **errp)
     }
 }
 
+static void t8030_set_control_flow_profile(Object *obj, const char *value,
+                                           Error **errp)
+{
+    AppleT8030MachineState *t8030 = APPLE_T8030(obj);
+
+    if (g_str_equal(value, "off") || g_str_equal(value, "none") ||
+        g_str_equal(value, "")) {
+        t8030->control_flow_profile = INFERNO_CONTROL_FLOW_PROFILE_NONE;
+    } else if (g_str_equal(value, "launchd")) {
+        t8030->control_flow_profile = INFERNO_CONTROL_FLOW_PROFILE_LAUNCHD;
+    } else if (g_str_equal(value, "restored-update")) {
+        t8030->control_flow_profile =
+            INFERNO_CONTROL_FLOW_PROFILE_RESTORED_UPDATE;
+    } else if (g_str_equal(value, "reset-attribution")) {
+        t8030->control_flow_profile =
+            INFERNO_CONTROL_FLOW_PROFILE_RESET_ATTRIBUTION;
+    } else {
+        error_setg(errp,
+                   "Invalid kernel-control-flow-profile '%s' (expected "
+                   "off|launchd|restored-update|reset-attribution)", value);
+    }
+}
+
+static char *t8030_get_control_flow_profile(Object *obj, Error **errp)
+{
+    switch (APPLE_T8030(obj)->control_flow_profile) {
+    case INFERNO_CONTROL_FLOW_PROFILE_LAUNCHD:
+        return g_strdup("launchd");
+    case INFERNO_CONTROL_FLOW_PROFILE_RESTORED_UPDATE:
+        return g_strdup("restored-update");
+    case INFERNO_CONTROL_FLOW_PROFILE_RESET_ATTRIBUTION:
+        return g_strdup("reset-attribution");
+    case INFERNO_CONTROL_FLOW_PROFILE_NONE:
+    default:
+        return g_strdup("off");
+    }
+}
+
 PROP_VISIT_GETTER_SETTER(uint64, ecid);
 PROP_GETTER_SETTER(bool, kaslr_off);
 PROP_GETTER_SETTER(bool, force_dfu);
 PROP_GETTER_SETTER(bool, ramdisk_read_probe);
 PROP_GETTER_SETTER(bool, hfsx_destination_load_probe);
-PROP_GETTER_SETTER(bool, kernel_control_flow_probe);
 PROP_GETTER_SETTER(int, usb_conn_type);
 PROP_STR_GETTER_SETTER(trustcache_filename);
 PROP_STR_GETTER_SETTER(ticket_filename);
@@ -3760,13 +3640,18 @@ static void t8030_class_init(ObjectClass *klass, const void *data)
                                    t8030_get_hfsx_destination_load_probe,
                                    t8030_set_hfsx_destination_load_probe);
     /*
-     * Low-overhead profile: only bounded exact-PC hooks (never a helper on
-     * every translated load), for tracing frame-4/frame-5 control flow
-     * around the HFSX validator without the broad probe's overhead.
+     * [INFERNO-PC-PROBE-PROFILE] Replaces the single combined
+     * kernel-control-flow-probe flag with a selector between focused,
+     * capacity-bounded target sets. See t8030_load_kernelcache() for what
+     * each value registers. Off by default.
      */
-    object_class_property_add_bool(klass, "kernel-control-flow-probe",
-                                   t8030_get_kernel_control_flow_probe,
-                                   t8030_set_kernel_control_flow_probe);
+    object_class_property_add_str(klass, "kernel-control-flow-profile",
+                                  t8030_get_control_flow_profile,
+                                  t8030_set_control_flow_profile);
+    object_class_property_set_description(
+        klass, "kernel-control-flow-profile",
+        "Diagnostic PC-probe profile: off|launchd|restored-update|"
+        "reset-attribution");
     object_class_property_set_description(klass, "force-dfu", "Force DFU");
     object_class_property_add_enum(
         klass, "usb-conn-type", "USBTCPRemoteConnType",

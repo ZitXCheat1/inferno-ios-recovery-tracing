@@ -25,11 +25,14 @@
 #include "qemu/osdep.h"
 #include "hw/misc/apple-silicon/smc.h"
 
-/* 38 targets registered by the kernel-control-flow-probe profile alone
- * (1 mailbox + 21 frame-4/frame-5/altval + 11 frame-5 + 5 validator).
- * With ramdisk-read-probe enabled, 3 more are added (41 total). Sized at
- * 48 to accommodate the full stable profile plus headroom. Exceeding the
- * cap is a fatal error -- it previously cost a wasted boot through silent
+/* Each kernel-control-flow-profile value (see t8030.h) registers a small,
+ * disjoint target set: "launchd" and "reset-attribution" each register 3
+ * targets today (1 shared mailbox_helper + 2 profile-specific), and grow
+ * as later phases resolve more callsites; "restored-update" registers only
+ * the shared mailbox_helper until Phase 6 lands. With ramdisk-read-probe
+ * also enabled, 3 more are added. 48 is kept as headroom for a profile's
+ * full target set once all its phases are implemented. Exceeding the cap
+ * is a fatal error -- it previously cost a wasted boot through silent
  * target drops. */
 #define INFERNO_PC_PROBE_MAX_TARGETS 48
 #define INFERNO_PC_PROBE_LABEL_LEN 40
@@ -184,6 +187,16 @@ InfernoPcProbeTarget *inferno_pc_probe_find(const char *label);
  * target was silently dropped. Call this once after all registration is
  * done. */
 bool inferno_pc_probe_table_summary(void);
+
+/* Prints [INFERNO-PC-PROBE-PROFILE] with the active profile name, table
+ * capacity, this profile's requested/registered/dropped counts, and
+ * completeness. `requested_count` is the number of registration attempts
+ * the caller made for this profile (including any silently dropped).
+ * Returns true when complete (zero drops); the caller must fatal-error
+ * machine init when false, per-profile, the same as
+ * inferno_pc_probe_table_summary() does for the whole table. */
+bool inferno_pc_probe_profile_report(const char *profile_name,
+                                     int requested_count);
 
 /* Convenience accessor for the first stored hit's register snapshot.
  * Returns NULL when the target never fired or captured no context. */
