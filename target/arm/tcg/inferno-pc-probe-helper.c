@@ -29,6 +29,9 @@ void helper_inferno_pc_probe_hit(CPUARMState *env, uint32_t idx)
     CPUState *cs;
     uint32_t slot;
 
+    cs = env_cpu(env);
+    inferno_pc_probe_per_cpu[cs->cpu_index].runtime_helper_hit_count++;
+
     if (idx >= INFERNO_PC_PROBE_MAX_TARGETS) {
         return;
     }
@@ -47,7 +50,6 @@ void helper_inferno_pc_probe_hit(CPUARMState *env, uint32_t idx)
         return; /* counted, but no room to store detail */
     }
 
-    cs = env_cpu(env);
     rec = &t->records[slot];
     rec->valid = true;
     rec->cpu_index = cs->cpu_index;

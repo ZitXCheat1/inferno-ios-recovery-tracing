@@ -10385,10 +10385,20 @@ static void aarch64_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
      * registered target, this emits nothing into the TCG IR and has zero
      * runtime cost. It never raises an exception and never touches guest
      * state; it only conditionally emits a helper call that logs on hit.
+     *
+     * pc-probe-pipeline-v3: per-CPU counters, no atomics, no data races.
      */
     {
+        int inferno_cpu_idx = current_cpu ? current_cpu->cpu_index : 0;
+        InfernoPcProbePerCpuCounters *cc =
+            &inferno_pc_probe_per_cpu[inferno_cpu_idx];
+        cc->populated = true;
+        cc->translator_callsite_invocations++;
+        cc->matcher_invocations++;
         int inferno_probe_idx = inferno_pc_probe_match(pc);
         if (inferno_probe_idx >= 0) {
+            cc->exact_match_count++;
+            cc->helper_emit_count++;
             gen_helper_inferno_pc_probe_hit(tcg_env,
                                             tcg_constant_i32(inferno_probe_idx));
         }

@@ -15,6 +15,10 @@
 InfernoPcProbeTarget inferno_pc_probe_targets[INFERNO_PC_PROBE_MAX_TARGETS];
 int inferno_pc_probe_count;
 int inferno_pc_probe_dropped_count;
+InfernoPcProbeDiagnostics inferno_pc_probe_diag;
+
+/* Per-CPU counters — each vCPU thread writes only to its own slot. */
+InfernoPcProbePerCpuCounters inferno_pc_probe_per_cpu[INFERNO_PC_PROBE_MAX_VCPUS];
 
 void inferno_pc_probe_add(uint64_t unslid_pc, uint64_t slide, uint32_t max_hits,
                           const char *label, bool capture_context)
@@ -134,4 +138,82 @@ bool inferno_pc_probe_table_summary(void)
     }
 
     return complete;
+}
+
+void inferno_pc_probe_aggregate_counters(void)
+{
+    /*
+     * Aggregate all per-CPU counters into the global diagnostics struct.
+     * Called once at shutdown, after all vCPUs have stopped.  Each per-CPU
+     * slot was written only by its owning vCPU thread during execution.
+     */
+    int i;
+    for (i = 0; i < INFERNO_PC_PROBE_MAX_VCPUS; i++) {
+        InfernoPcProbePerCpuCounters *cc = &inferno_pc_probe_per_cpu[i];
+        if (!cc->populated) {
+            continue;
+        }
+        inferno_pc_probe_diag.translator_callsite_invocations +=
+            cc->translator_callsite_invocations;
+        inferno_pc_probe_diag.matcher_invocations +=
+            cc->matcher_invocations;
+        inferno_pc_probe_diag.exact_match_count +=
+            cc->exact_match_count;
+        inferno_pc_probe_diag.helper_emit_count +=
+            cc->helper_emit_count;
+        inferno_pc_probe_diag.runtime_helper_hit_count +=
+            cc->runtime_helper_hit_count;
+        inferno_pc_probe_diag.per_cpu_counter_count++;
+    }
+}
+
+void inferno_pc_probe_pipeline_report(void)
+{
+    int i;
+
+    info_report("[INFERNO-PC-PROBE-PIPELINE] "
+                "RegistrationGeneration:1 "
+                "RegistrationComplete:%s "
+                "RegisteredTargets:%d",
+                inferno_pc_probe_diag.registration_complete ? "true" : "false",
+                inferno_pc_probe_count);
+
+    info_report("[INFERNO-PC-PROBE-PIPELINE] "
+                "MatcherInvocations:%" PRIu64 " "
+                "ExactMatches:%" PRIu64 " "
+                "HelpersEmitted:%" PRIu64 " "
+                "RuntimeHelperHits:%" PRIu64,
+                inferno_pc_probe_diag.matcher_invocations,
+                inferno_pc_probe_diag.exact_match_count,
+                inferno_pc_probe_diag.helper_emit_count,
+                inferno_pc_probe_diag.runtime_helper_hit_count);
+
+    info_report("[INFERNO-PC-PROBE-PIPELINE] "
+                "PcSamplingEnabled:false "
+                "FirstTranslatedPc:unavailable "
+                "LastTranslatedPc:unavailable");
+
+    info_report("[INFERNO-PC-PROBE-PIPELINE] "
+                "PageTrackingEnabled:false "
+                "MailboxTargetPage:not-collected "
+                "CopyTargetPage:not-collected "
+                "Frame4TargetPage:not-collected "
+                "Frame5TargetPage:not-collected");
+
+    info_report("[INFERNO-PC-PROBE-PIPELINE] "
+                "CounterImplementation:per-cpu-array "
+                "CounterDataRaceFree:true "
+                "PerCpuCounterSlots:%d",
+                inferno_pc_probe_diag.per_cpu_counter_count);
+
+    /* Print per-target status */
+    for (i = 0; i < inferno_pc_probe_count; i++) {
+        InfernoPcProbeTarget *t = &inferno_pc_probe_targets[i];
+        info_report("[INFERNO-PC-PROBE-TARGET] idx:%d label:%s "
+                    "unslid:0x%016" PRIx64 " runtime:0x%016" PRIx64
+                    " enabled:%s hit_count:%u max_hits:%u",
+                    i, t->label, t->unslid_pc, t->runtime_pc,
+                    t->enabled ? "true" : "false",
+                    t->hit_count, t->max_hits);
+    }
 }

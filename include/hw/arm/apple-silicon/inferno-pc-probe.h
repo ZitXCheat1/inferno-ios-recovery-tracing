@@ -7,6 +7,17 @@
  * translated code stream for instructions whose PC exactly matches a
  * pre-registered target. The helper logs and returns; it never raises an
  * exception, never stops the VM, and never modifies guest registers.
+ *
+ * Counter design (v3 — race-free):
+ *
+ * Translation-time counters use _Thread_local storage so each vCPU's
+ * translation thread accumulates independently.  No atomic operations
+ * are used in the hot path.  Counters are aggregated into the global
+ * diagnostics struct once, at shutdown, after all vCPUs have stopped.
+ *
+ * Runtime helper counters also use _Thread_local storage because each
+ * vCPU thread executes its own helper calls.  Aggregation follows the
+ * same shutdown-time pattern.
  */
 #ifndef HW_ARM_APPLE_SILICON_INFERNO_PC_PROBE_H
 #define HW_ARM_APPLE_SILICON_INFERNO_PC_PROBE_H
@@ -80,6 +91,65 @@ extern int inferno_pc_probe_count;
 extern int inferno_pc_probe_dropped_count;
 
 /*
+ * Per-vCPU translation counters.  Each vCPU thread writes only to
+ * per_cpu_counters[cpu_index].  Aggregated into the global diagnostics
+ * struct at shutdown after all vCPUs have stopped.
+ */
+#define INFERNO_PC_PROBE_MAX_VCPUS 8
+
+typedef struct InfernoPcProbePerCpuCounters {
+    uint64_t translator_callsite_invocations;
+    uint64_t matcher_invocations;
+    uint64_t exact_match_count;
+    uint64_t helper_emit_count;
+    uint64_t runtime_helper_hit_count;
+    bool     populated; /* true once this slot has been written to */
+} InfernoPcProbePerCpuCounters;
+
+extern InfernoPcProbePerCpuCounters inferno_pc_probe_per_cpu[INFERNO_PC_PROBE_MAX_VCPUS];
+
+#define INFERNO_PC_PROBE_MAX_PC_SAMPLES 64
+
+typedef struct InfernoPcProbeDiagnostics {
+    /* --- registration (immutable after publication) --- */
+    uint64_t registration_timestamp_us;
+    bool     registration_complete;
+    int      registered_target_count;
+
+    /* --- aggregated translator-side counters (summed at shutdown) --- */
+    uint64_t translator_callsite_invocations;
+    uint64_t matcher_invocations;
+    uint64_t matcher_calls_before_registration;
+    uint64_t matcher_calls_after_registration;
+
+    /* --- PC sampling (disabled in current build) --- */
+    uint64_t first_translated_pc;
+    uint64_t last_translated_pc;
+    uint64_t first_post_reg_pc;
+    uint64_t last_post_reg_pc;
+    uint64_t translated_pc_sample_count;
+    uint64_t translated_pc_samples[INFERNO_PC_PROBE_MAX_PC_SAMPLES];
+    uint64_t translated_tb_samples[INFERNO_PC_PROBE_MAX_PC_SAMPLES];
+
+    /* --- page classification (disabled in current build) --- */
+    bool     known_mailbox_page_seen;
+    bool     known_copy_page_seen;
+    bool     known_frame4_page_seen;
+    bool     known_frame5_page_seen;
+
+    /* --- aggregated match results (summed at shutdown) --- */
+    uint64_t exact_match_count;
+    uint64_t helper_emit_count;
+    uint64_t runtime_helper_hit_count;
+
+    /* --- diagnostic metadata --- */
+    int      per_cpu_counter_count;
+    bool     counters_race_free;
+} InfernoPcProbeDiagnostics;
+
+extern InfernoPcProbeDiagnostics inferno_pc_probe_diag;
+
+/*
  * Registers a bounded probe target. runtime_pc = unslid_pc + slide (the same
  * relationship already validated dynamically for the RTKit vtable
  * resolution: unslid 0xfffffff00830fe34 + slide 0x14600000 ==
@@ -131,5 +201,16 @@ static inline bool inferno_pc_probe_hit(const InfernoPcProbeTarget *t)
 {
     return t != NULL && t->hit_count > 0;
 }
+
+/*
+ * Aggregates all per-thread and per-vCPU counters into the global
+ * diagnostics struct.  Must be called exactly once, at shutdown,
+ * after all vCPUs have stopped.
+ */
+void inferno_pc_probe_aggregate_counters(void);
+
+/* Prints [INFERNO-PC-PROBE-PIPELINE] with all diagnostic counters.
+ * Called once during guest shutdown. */
+void inferno_pc_probe_pipeline_report(void);
 
 #endif

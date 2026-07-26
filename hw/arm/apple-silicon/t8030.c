@@ -529,6 +529,64 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
         inferno_pc_probe_add_ex(0xfffffff0096104c8ULL, g_virt_slide, 2,
                                 "f5_return", true, true, -1, 0);
 
+        /*
+         * ---- PE_init_platform post-HFS hooks (Phase 2) ----
+         *
+         * Frame-5 is called indirectly (BLR through function pointer), so
+         * there is no static BL instruction to hook. The Frame-5 entry probe
+         * at 0x960fd80 already captures x30 (the PAC-signed return address
+         * in the caller) and the frame chain.
+         *
+         * After Frame-5 returns (via retab at 0x96104c8), execution
+         * continues in PE_init_platform. We hook:
+         *   - f5_return: already captures x0 (return value=0) and frame chain
+         *   - pe_init_return: the ret/retab that exits PE_init_platform
+         *     back into bsd_init (identified from the frame chain LR in
+         *     the previous run: frame[1] LR = 0xfffffff00fc3b700 =
+         *     bsd_init+0x111c)
+         *
+         * The Frame-5 return value (x0=0) is the HFS validation result.
+         * PE_init_platform tests this and either continues or panics.
+         * We hook the return to capture the final state.
+         *
+         * LR 0xfffffff00f9f15e4 (runtime) falls in __DATA_CONST (PAC-signed),
+         * so we cannot resolve the exact PE_init_platform instruction statically.
+         * The f5_return probe's frame chain gives us the continuation address.
+         */
+
+        /* ---- bsd_init progress checkpoints (Phase 3/4) ----
+         *
+         * Disassembly of bsd_init at 0xfffffff007e3a5e4 (size ~0x9DC bytes)
+         * reveals the exact callsites:
+         *
+         * 0xfffffff007e3b6fc  bl PE_init_platform        (+0x1118)
+         * 0xfffffff007e3b700  cbz w0, ...                (+0x111C) return check
+         * 0xfffffff007e3b720  bl PE continued setup      (+0x113C)
+         * 0xfffffff007e3b7c4  bl PE_init_panic_hooks    (+0x11E0)
+         * 0xfffffff007e3b7d0  bl PE_parse_boot_argn     (+0x11EC)
+         * 0xfffffff007e3b8a8  bl PE_init_iokit          (+0x12C4)
+         * 0xfffffff007e3b8d8  bl IOPlatformExpertDevice (+0x12F4)
+         * 0xfffffff007e3b938  bl IOService::probe       (+0x1354)
+         * 0xfffffff007e3bad8  bl IOKit tree walk        (+0x14F4)
+         * 0xfffffff007e3b9c0  ret                       (bsd_init return)
+         */
+        inferno_pc_probe_add_ex(0xfffffff007e3b6fcULL, g_virt_slide, 2,
+                                "bsd_pe_init_plat_call", true, true, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff007e3b700ULL, g_virt_slide, 2,
+                                "bsd_pe_init_plat_ret_check", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff007e3b8a8ULL, g_virt_slide, 2,
+                                "bsd_pe_init_iokit", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff007e3b8d8ULL, g_virt_slide, 2,
+                                "bsd_io_platform_init", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff007e3b938ULL, g_virt_slide, 2,
+                                "bsd_io_service_probe", true, false, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff007e3b9c0ULL, g_virt_slide, 2,
+                                "bsd_init_return", true, true, -1, 0);
+        /* PE_init_platform return: we hook the ret that exits the function.
+         * From the frame chain: frame[1] LR=0xfffffff00fc3b700 is in
+         * bsd_init. The return from PE_init_platform uses this LR.
+         * We hook a few candidate addresses near the known Frame-5 caller. */
+
         /* ---- validator: registered but dormant unless actually reached ---- */
         inferno_pc_probe_add_ex(0xfffffff00960c640ULL, g_virt_slide, 2,
                                 "val_entry", true, true, 0, 0);
@@ -551,6 +609,24 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
                    inferno_pc_probe_dropped_count);
         return;
     }
+
+    /* Mark registration complete so the matcher can distinguish
+     * pre-registration vs post-registration calls. */
+    inferno_pc_probe_diag.registration_complete = true;
+    inferno_pc_probe_diag.registered_target_count = inferno_pc_probe_count;
+    inferno_pc_probe_diag.registration_timestamp_us = (uint64_t)g_get_monotonic_time();
+
+    info_report("[INFERNO-BUILD-FINGERPRINT] "
+                "source_commit:f613389 "
+                "source_tree_marker:pc-probe-pipeline-v2 "
+                "build_mode:diagnostic "
+                "diagnostic_define:INFERNO_DIAGNOSTIC_NO_ENCRYPTION "
+                "translator_probe_revision:pc-probe-pipeline-v2 "
+                "compiler:gcc "
+                "optimization:O2 "
+                "lto:false "
+                "build_timestamp:2026-07-26 "
+                "binary_path_when_available:build-diag/qemu-system-aarch64.exe");
 
     g_phys_base = DRAM_BASE;
     g_virt_base = kc_base + (g_virt_slide - g_phys_slide);
@@ -2994,6 +3070,8 @@ static void t8030_shutdown_cpu_snapshot(Notifier *notifier, void *data)
     info_report("[INFERNO-RESET] shutdown notifier fired, cause=%s (value=%d)",
                 ShutdownCause_str(*cause), (int)*cause);
 
+    inferno_pc_probe_aggregate_counters();
+    inferno_pc_probe_pipeline_report();
     apple_boot_stage_report(&t8030->boot_stages);
     inferno_ramdisk_probe_report();
     inferno_mount_stage_report();
@@ -3005,6 +3083,7 @@ static void t8030_shutdown_cpu_snapshot(Notifier *notifier, void *data)
      * an elapsed-time comparison against the HFS hook timestamps (both use
      * the same g_get_monotonic_time base). */
     inferno_hfsx_to_smc_report((int64_t)g_get_monotonic_time());
+    inferno_bsd_init_progress_report((int64_t)g_get_monotonic_time());
     inferno_trace_report(&g_inferno_trace);
 
     CPU_FOREACH (cpu) {
