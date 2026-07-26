@@ -206,6 +206,12 @@ void inferno_hfsx_recognition_report(void);
  * built from this cycle's kernel-control-flow-probe targets. Called from
  * the machine shutdown path. */
 void inferno_hfsx_control_flow_report(void);
+void inferno_bsd_init_progress_report(int64_t reset_ts_us);
+
+/* [INFERNO-POST-BSD-INIT]: traces post-bsd_init flow through launchd exec,
+ * initproc exit, and kernel_bootstrap completion. Called from the shutdown
+ * notifier after the bsd_init progress report. */
+void inferno_post_bsd_init_report(int64_t reset_ts_us);
 
 /* [INFERNO-HFSX-TO-SMC]: correlates the last observed HFS control-flow
  * event with the guest SMC reset timestamp. */

@@ -1077,3 +1077,121 @@ void inferno_bsd_init_progress_report(int64_t reset_ts_us)
 
     info_report("[INFERNO-BSD-INIT-PROGRESS] === end bsd_init progress report ===");
 }
+
+/*
+ * [INFERNO-POST-BSD-INIT] Phase 6: trace post-bsd_init flow through
+ * launchd exec, initproc exit, and kernel_bootstrap completion.
+ *
+ * Probes:
+ *   launchd_exec:           /sbin/launchd execve path (0xfffffff007E6F7A0)
+ *   initproc_exited:        "initproc exited" handler (0xfffffff0081344B4)
+ *   kernel_bootstrap_result: "kernel_bootstrap: result" log (0xfffffff007A6A884)
+ */
+void inferno_post_bsd_init_report(int64_t reset_ts_us)
+{
+    InfernoPcProbeTarget *launchd = inferno_pc_probe_find("launchd_exec");
+    InfernoPcProbeTarget *initproc = inferno_pc_probe_find("initproc_exited");
+    InfernoPcProbeTarget *kb_result = inferno_pc_probe_find("kernel_bootstrap_result");
+
+    const AppleSMCCpuSnapshot *s;
+    int64_t launchd_ts = 0, initproc_ts = 0, kb_ts = 0;
+    int64_t bsd_init_return_ts = 0;
+
+    /* Get bsd_init return timestamp for elapsed calculation */
+    InfernoPcProbeTarget *bsd_ret = inferno_pc_probe_find("bsd_init_return");
+    if (bsd_ret != NULL && bsd_ret->records[0].valid) {
+        bsd_init_return_ts = bsd_ret->records[0].timestamp_us;
+    }
+
+    info_report("[INFERNO-POST-BSD-INIT] === post-bsd_init flow report ===");
+
+    /* launchd_exec */
+    if (launchd != NULL && launchd->records[0].valid) {
+        s = &launchd->records[0].cpu;
+        launchd_ts = launchd->records[0].timestamp_us;
+        info_report("[INFERNO-POST-BSD-INIT] LaunchdExecReached: true");
+        info_report("[INFERNO-POST-BSD-INIT] LaunchdExecTimestamp: %" PRIi64, launchd_ts);
+        info_report("[INFERNO-POST-BSD-INIT] LaunchdExecCpu: %d El: %d", s->cpu_index, s->el);
+        info_report("[INFERNO-POST-BSD-INIT] LaunchdExecPc: 0x%016" PRIx64, s->pc);
+        info_report("[INFERNO-POST-BSD-INIT] LaunchdExecX20: 0x%016" PRIx64
+                    " (string pointer to /sbin/launchd)", s->x[20]);
+        if (bsd_init_return_ts > 0) {
+            info_report("[INFERNO-POST-BSD-INIT] ElapsedBsdInitReturnToLaunchdExec: %" PRIi64
+                        " us (%.3f ms)",
+                        launchd_ts - bsd_init_return_ts,
+                        (double)(launchd_ts - bsd_init_return_ts) / 1000.0);
+        }
+    } else {
+        info_report("[INFERNO-POST-BSD-INIT] LaunchdExecReached: false");
+    }
+
+    /* initproc_exited */
+    if (initproc != NULL && initproc->records[0].valid) {
+        s = &initproc->records[0].cpu;
+        initproc_ts = initproc->records[0].timestamp_us;
+        info_report("[INFERNO-POST-BSD-INIT] InitprocExitedReached: true");
+        info_report("[INFERNO-POST-BSD-INIT] InitprocExitedTimestamp: %" PRIi64, initproc_ts);
+        info_report("[INFERNO-POST-BSD-INIT] InitprocExitedCpu: %d El: %d", s->cpu_index, s->el);
+        if (launchd_ts > 0) {
+            info_report("[INFERNO-POST-BSD-INIT] ElapsedLaunchdExecToInitprocExit: %" PRIi64
+                        " us (%.3f ms)",
+                        initproc_ts - launchd_ts,
+                        (double)(initproc_ts - launchd_ts) / 1000.0);
+        }
+    } else {
+        info_report("[INFERNO-POST-BSD-INIT] InitprocExitedReached: false");
+    }
+
+    /* kernel_bootstrap_result */
+    if (kb_result != NULL && kb_result->records[0].valid) {
+        s = &kb_result->records[0].cpu;
+        kb_ts = kb_result->records[0].timestamp_us;
+        info_report("[INFERNO-POST-BSD-INIT] KernelBootstrapResultReached: true");
+        info_report("[INFERNO-POST-BSD-INIT] KernelBootstrapResultTimestamp: %" PRIi64, kb_ts);
+        info_report("[INFERNO-POST-BSD-INIT] KernelBootstrapResultCpu: %d El: %d",
+                    s->cpu_index, s->el);
+        info_report("[INFERNO-POST-BSD-INIT] KernelBootstrapResultX0: 0x%016" PRIx64
+                    " (bootstrap result)", s->x[0]);
+    } else {
+        info_report("[INFERNO-POST-BSD-INIT] KernelBootstrapResultReached: false");
+    }
+
+    /* Elapsed to SMC reset */
+    int64_t last_event_ts = 0;
+    const char *last_event = NULL;
+    if (kb_ts > 0) { last_event_ts = kb_ts; last_event = "kernel_bootstrap_result"; }
+    else if (initproc_ts > 0) { last_event_ts = initproc_ts; last_event = "initproc_exited"; }
+    else if (launchd_ts > 0) { last_event_ts = launchd_ts; last_event = "launchd_exec"; }
+    else if (bsd_init_return_ts > 0) { last_event_ts = bsd_init_return_ts; last_event = "bsd_init_return"; }
+
+    if (last_event_ts > 0) {
+        info_report("[INFERNO-POST-BSD-INIT] LastPostBsdInitEvent: %s", last_event);
+        info_report("[INFERNO-POST-BSD-INIT] ElapsedLastPostBsdInitEventToSmcReset: %" PRIi64
+                    " us (%.3f ms)",
+                    reset_ts_us - last_event_ts,
+                    (double)(reset_ts_us - last_event_ts) / 1000.0);
+    }
+
+    /* Classification of the gap between last event and reset */
+    if (last_event_ts > 0) {
+        int64_t gap_us = reset_ts_us - last_event_ts;
+        if (gap_us < 1000) {
+            info_report("[INFERNO-POST-BSD-INIT] PostBsdInitToResetClassification: "
+                        "NEAR-INSTANT (<1ms)");
+        } else if (gap_us < 100000) {
+            info_report("[INFERNO-POST-BSD-INIT] PostBsdInitToResetClassification: "
+                        "CLOSE (<100ms)");
+        } else if (gap_us < 1000000) {
+            info_report("[INFERNO-POST-BSD-INIT] PostBsdInitToResetClassification: "
+                        "MODERATE (<1s)");
+        } else if (gap_us < 10000000LL) {
+            info_report("[INFERNO-POST-BSD-INIT] PostBsdInitToResetClassification: "
+                        "DELAYED (<10s)");
+        } else {
+            info_report("[INFERNO-POST-BSD-INIT] PostBsdInitToResetClassification: "
+                        "VERY-DELAYED (>10s) -- significant post-bootstrap activity");
+        }
+    }
+
+    info_report("[INFERNO-POST-BSD-INIT] === end post-bsd_init flow report ===");
+}

@@ -585,10 +585,25 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
                                 "bsd_io_service_probe", true, false, -1, 0);
         inferno_pc_probe_add_ex(0xfffffff007e3b9c0ULL, g_virt_slide, 2,
                                 "bsd_init_return", true, true, -1, 0);
-        /* PE_init_platform return: we hook the ret that exits the function.
-         * From the frame chain: frame[1] LR=0xfffffff00fc3b700 is in
-         * bsd_init. The return from PE_init_platform uses this LR.
-         * We hook a few candidate addresses near the known Frame-5 caller. */
+
+        /* ---- post-bsd_init: launchd exec and kernel bootstrap ----
+         *
+         * After bsd_init returns, kernel_bootstrap continues:
+         * 1. /sbin/launchd is exec'd (load_init_program, inlined into bsd_init)
+         * 2. init process runs until it exits or panics
+         * 3. kernel_bootstrap logs result and potentially triggers SMC reset
+         *
+         * Addresses from kernelcache disassembly (unslid):
+         * 0xfffffff007E6F7A0  /sbin/launchd string ref in execve path
+         * 0xfffffff0081344B4  "initproc exited" string ref
+         * 0xfffffff007A6A884  "kernel_bootstrap: result" string ref
+         */
+        inferno_pc_probe_add_ex(0xfffffff007E6F7A0ULL, g_virt_slide, 2,
+                                "launchd_exec", true, true, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff0081344B4ULL, g_virt_slide, 2,
+                                "initproc_exited", true, true, -1, 0);
+        inferno_pc_probe_add_ex(0xfffffff007A6A884ULL, g_virt_slide, 2,
+                                "kernel_bootstrap_result", true, true, -1, 0);
 
         /* ---- validator: registered but dormant unless actually reached ---- */
         inferno_pc_probe_add_ex(0xfffffff00960c640ULL, g_virt_slide, 2,
@@ -3085,8 +3100,12 @@ static void t8030_shutdown_cpu_snapshot(Notifier *notifier, void *data)
      * the guest-reset path -- close enough to the SMC MBSE="rest" write for
      * an elapsed-time comparison against the HFS hook timestamps (both use
      * the same g_get_monotonic_time base). */
-    inferno_hfsx_to_smc_report((int64_t)g_get_monotonic_time());
-    inferno_bsd_init_progress_report((int64_t)g_get_monotonic_time());
+    {
+        int64_t reset_ts = (int64_t)g_get_monotonic_time();
+        inferno_hfsx_to_smc_report(reset_ts);
+        inferno_bsd_init_progress_report(reset_ts);
+        inferno_post_bsd_init_report(reset_ts);
+    }
     inferno_trace_report(&g_inferno_trace);
 
     CPU_FOREACH (cpu) {

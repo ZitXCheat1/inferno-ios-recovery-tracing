@@ -1,0 +1,74 @@
+{
+  "description": "Phase 6: post-bsd_init flow tracing (launchd exec, initproc exit, kernel_bootstrap)",
+  "commit_message": "inferno: trace post-bsd_init flow through launchd exec and kernel_bootstrap",
+  "new_probes": [
+    {
+      "label": "launchd_exec",
+      "unslid_pc": "0xfffffff007E6F7A0",
+      "description": "/sbin/launchd string reference in execve path",
+      "cpu_observed": [0, 3],
+      "el_observed": 1
+    },
+    {
+      "label": "initproc_exited",
+      "unslid_pc": "0xfffffff0081344B4",
+      "description": "initproc exited handler",
+      "never_reached": true
+    },
+    {
+      "label": "kernel_bootstrap_result",
+      "unslid_pc": "0xfffffff007A6A884",
+      "description": "kernel_bootstrap: result log",
+      "never_reached": true
+    }
+  ],
+  "verified_boots": [
+    {
+      "boot": "postbsd3",
+      "exit_code": 0,
+      "registered_targets": 48,
+      "launchd_exec_reached": true,
+      "launchd_exec_cpu": 3,
+      "launchd_exec_pc": "0xfffffff01406f7a0",
+      "launchd_exec_x20": "0xfffffff01357c6e3",
+      "elapsed_bsd_init_return_to_launchd_exec_us": 6557,
+      "initproc_exited": false,
+      "kernel_bootstrap_result": false,
+      "elapsed_launchd_to_reset_us": 132802061,
+      "post_bsd_init_classification": "VERY-DELAYED (>10s)"
+    },
+    {
+      "boot": "postbsd6",
+      "exit_code": -1073741819,
+      "exit_note": "ACCESS_VIOLATION during teardown (all probe data captured)",
+      "registered_targets": 48,
+      "launchd_exec_reached": true,
+      "launchd_exec_cpu": 0,
+      "launchd_exec_pc": "0xfffffff01386f7a0",
+      "launchd_exec_x20": "0xfffffff012d7c6e3",
+      "elapsed_bsd_init_return_to_launchd_exec_us": 12460,
+      "initproc_exited": false,
+      "kernel_bootstrap_result": false,
+      "elapsed_launchd_to_reset_us": 131638042,
+      "post_bsd_init_classification": "VERY-DELAYED (>10s)"
+    }
+  ],
+  "findings": {
+    "launchd_exec_consistently_reached": true,
+    "launchd_exec_cpu_varies": true,
+    "elapsed_bsd_init_to_launchd_range_ms": "6.5-12.5 ms",
+    "elapsed_launchd_to_smc_reset_s_avg": 132,
+    "initproc_never_exits_before_smc_reset": true,
+    "kernel_bootstrap_never_completes_before_smc_reset": true,
+    "probe_table_at_capacity": true,
+    "capacity_used": "48/48"
+  },
+  "kernel_addresses": {
+    "bsd_init_entry": "0xfffffff007e3a5e4",
+    "bsd_init_return": "0xfffffff007e3b9c0",
+    "launchd_exec_path": "0xfffffff007E6F7A0",
+    "initproc_exited_handler": "0xfffffff0081344B4",
+    "kernel_bootstrap_result_log": "0xfffffff007A6A884",
+    "sbin_launchd_string_offset": "0x3786E3"
+  }
+}
