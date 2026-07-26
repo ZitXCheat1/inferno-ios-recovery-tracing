@@ -432,6 +432,28 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
                                     "bsd_init_return", true, true, -1, 0);
             profile_requested++;
             /*
+             * [PHASE-1, static analysis only -- artifacts/launchd-trace.json]
+             * The "/sbin/launchd" string ref (0xfffffff007E6F7A0) sits at
+             * +0x13c inside a real function whose true entry is
+             * 0xfffffff007e6f664 (clean PACIASP/STP prologue). That
+             * function has two distinct normal returns: a success
+             * epilogue at +0x278 (0xfffffff007e6f8dc) and a shared
+             * failure landing pad at +0x298 (0xfffffff007e6f8fc), reached
+             * from 5 internal CBZ-on-zero checks and followed by a
+             * kprintf error report + errno-shaped return value (0xe or
+             * 0x3). Hooking both, instead of inferring success from the
+             * string-ref callsite alone, is exactly the "do not call the
+             * launch successful from the callsite alone" requirement.
+             * Neither the exact internal exec/spawn call nor PID 1
+             * assignment is resolved yet -- see launchd-trace.json's
+             * still_unresolved list; these hooks are unverified by any
+             * boot.
+             */
+            inferno_pc_probe_add_ex(0xfffffff007e6f664ULL, g_virt_slide, 2,
+                                    "launchd_exec_entered", true, true,
+                                    -1, 0);
+            profile_requested++;
+            /*
              * launchd exec path reached: fires on the "/sbin/launchd"
              * string reference in the execve path. This proves the path
              * was reached, NOT that exec succeeded -- see Phase 1, which
@@ -440,6 +462,14 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
              */
             inferno_pc_probe_add_ex(0xfffffff007E6F7A0ULL, g_virt_slide, 2,
                                     "launchd_exec_path_reached", true, true,
+                                    -1, 0);
+            profile_requested++;
+            inferno_pc_probe_add_ex(0xfffffff007e6f8dcULL, g_virt_slide, 2,
+                                    "launchd_exec_succeeded", true, true,
+                                    -1, 0);
+            profile_requested++;
+            inferno_pc_probe_add_ex(0xfffffff007e6f8fcULL, g_virt_slide, 2,
+                                    "launchd_exec_failed", true, true,
                                     -1, 0);
             profile_requested++;
             break;
