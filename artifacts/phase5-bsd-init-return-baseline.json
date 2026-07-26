@@ -1,0 +1,69 @@
+{
+  "description": "Phase 5: bsd_init return classification baseline",
+  "commit_message": "inferno: classify bsd_init return path with entry probe and return diagnostics",
+  "new_probe": {
+    "label": "bsd_init_entry",
+    "unslid_pc": "0xfffffff007e3a5e4",
+    "description": "Function entry point of bsd_init, captures entry timestamp"
+  },
+  "enhanced_report": {
+    "return_instruction_pc_offset": "0x1c before ret (ret at +0x13DC)",
+    "return_instruction_pc_unslid": "0xfffffff007e3b9a4",
+    "return_value_field": "X0 at the ret instruction",
+    "caller_field": "X30 (LR) at the ret instruction",
+    "elapsed_fields": [
+      "ElapsedBsdInitEntryToReturn (entry to return)",
+      "ElapsedBsdInitReturnToSmcReset (return to SMC reset)",
+      "ReturnToResetClassification (near-instant/close/moderate/delayed)"
+    ]
+  },
+  "verified_boots": [
+    {
+      "boot": 8,
+      "exit_code": 0,
+      "registered_targets": 45,
+      "bsd_init_entry_reached": true,
+      "bsd_init_returned": true,
+      "return_instruction_pc": "0xfffffff01ac3b9a4",
+      "return_value": "0xffffffe19bbac610",
+      "return_caller": "0xfffffff01a86ae0c",
+      "return_classification": "KERNEL POINTER (top bits set)",
+      "return_cpu": 0,
+      "return_el": 1,
+      "elapsed_entry_to_return_us": 1645637,
+      "elapsed_return_to_reset_us": 129684064,
+      "return_to_reset_classification": "DELAYED (>1s)",
+      "wdt_kicks": 27,
+      "matcher_invocations": 898038,
+      "runtime_helper_hits": 764
+    },
+    {
+      "boot": 9,
+      "exit_code": 0,
+      "registered_targets": 45,
+      "bsd_init_entry_reached": true,
+      "bsd_init_returned": true,
+      "return_instruction_pc": "0xfffffff01703b9a4",
+      "return_value": "0xffffffe19c0858d0",
+      "return_caller": "0xfffffff016c6ae0c",
+      "return_classification": "KERNEL POINTER (top bits set)",
+      "return_cpu": 0,
+      "return_el": 1,
+      "elapsed_entry_to_return_us": 1570627,
+      "elapsed_return_to_reset_us": 129682476,
+      "return_to_reset_classification": "DELAYED (>1s)",
+      "wdt_kicks": 27,
+      "matcher_invocations": 897723,
+      "runtime_helper_hits": 764
+    }
+  ],
+  "findings": {
+    "bsd_init_return_value_consistent": true,
+    "bsd_init_return_value_is_kernel_pointer": true,
+    "bsd_init_entry_to_return_ms_avg": 1608,
+    "bsd_init_return_to_reset_ms_avg": 129683,
+    "pe_init_platform_return_value": "0x0000000000000000 (success)",
+    "all_7_checkpoints_reached": true,
+    "bsd_init_runs_on_cpu0_el1": true
+  }
+}

@@ -559,6 +559,7 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
          * Disassembly of bsd_init at 0xfffffff007e3a5e4 (size ~0x9DC bytes)
          * reveals the exact callsites:
          *
+         * 0xfffffff007e3a5e4  bsd_init entry (function prologue)
          * 0xfffffff007e3b6fc  bl PE_init_platform        (+0x1118)
          * 0xfffffff007e3b700  cbz w0, ...                (+0x111C) return check
          * 0xfffffff007e3b720  bl PE continued setup      (+0x113C)
@@ -570,6 +571,8 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
          * 0xfffffff007e3bad8  bl IOKit tree walk        (+0x14F4)
          * 0xfffffff007e3b9c0  ret                       (bsd_init return)
          */
+        inferno_pc_probe_add_ex(0xfffffff007e3a5e4ULL, g_virt_slide, 2,
+                                "bsd_init_entry", true, false, -1, 0);
         inferno_pc_probe_add_ex(0xfffffff007e3b6fcULL, g_virt_slide, 2,
                                 "bsd_pe_init_plat_call", true, true, -1, 0);
         inferno_pc_probe_add_ex(0xfffffff007e3b700ULL, g_virt_slide, 2,

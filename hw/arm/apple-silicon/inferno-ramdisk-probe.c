@@ -865,3 +865,215 @@ void inferno_hfsx_to_smc_report(int64_t reset_ts_us)
                "last HFS event is close to the reset -- HFS processing may still have been "
                "active near reset time");
 }
+
+/*
+ * [INFERNO-BSD-INIT-PROGRESS] Phase 4: report bsd_init checkpoint progress.
+ * Called from the SMC-reset shutdown notifier, after the HFSX-TO-SMC report.
+ *
+ * Enhanced in Phase 5: classifies the bsd_init return path including:
+ * - Return instruction PC and unslid address
+ * - Return value (X0 at the ret instruction)
+ * - Caller (LR/X30 at the ret instruction)
+ * - Elapsed time from bsd_init entry to return
+ * - Elapsed time from bsd_init return to SMC reset
+ */
+void inferno_bsd_init_progress_report(int64_t reset_ts_us)
+{
+    typedef struct {
+        const char *label;
+        const char *field;
+    } Checkpoint;
+
+    static const Checkpoint checkpoints[] = {
+        {"bsd_init_entry",          "BsdInitEntryReached"},
+        {"bsd_pe_init_plat_call",   "PeInitPlatformCalled"},
+        {"bsd_pe_init_plat_ret_check", "PeInitPlatformReturnChecked"},
+        {"bsd_pe_init_iokit",       "PeInitIokitReached"},
+        {"bsd_io_platform_init",    "IoPlatformInitReached"},
+        {"bsd_io_service_probe",    "IoServiceProbeReached"},
+        {"bsd_init_return",         "BsdInitReturned"},
+    };
+
+    const char *last_checkpoint = NULL;
+    const char *last_checkpoint_pc = NULL;
+    int64_t last_checkpoint_ts = 0;
+    int checkpoints_reached = 0;
+    int pe_init_plat_called = 0;
+    int pe_init_plat_return = 0;
+    int bsd_init_returned = 0;
+    int64_t bsd_init_return_ts = 0;
+    int64_t bsd_init_entry_ts = 0;
+    size_t i;
+
+    /* Phase 5: bsd_init return classification */
+    InfernoPcProbeTarget *ret_target = inferno_pc_probe_find("bsd_init_return");
+    InfernoPcProbeTarget *entry_target = inferno_pc_probe_find("bsd_init_entry");
+    const AppleSMCCpuSnapshot *ret_snapshot = NULL;
+    uint64_t ret_value_x0 = 0;
+    uint64_t ret_caller_lr = 0;
+    uint64_t ret_instruction_pc = 0;
+    const char *ret_classification = "not captured";
+
+    for (i = 0; i < ARRAY_SIZE(checkpoints); i++) {
+        InfernoPcProbeTarget *t = inferno_pc_probe_find(checkpoints[i].label);
+        if (t == NULL || !t->records[0].valid) {
+            continue;
+        }
+        checkpoints_reached++;
+        last_checkpoint = checkpoints[i].field;
+        last_checkpoint_ts = t->records[0].timestamp_us;
+
+        char pc_buf[32];
+        snprintf(pc_buf, sizeof(pc_buf), "0x%016" PRIx64, t->runtime_pc);
+        last_checkpoint_pc = pc_buf;
+
+        if (strcmp(checkpoints[i].label, "bsd_init_entry") == 0) {
+            bsd_init_entry_ts = t->records[0].timestamp_us;
+        }
+        if (strcmp(checkpoints[i].label, "bsd_pe_init_plat_call") == 0) {
+            pe_init_plat_called = 1;
+        }
+        if (strcmp(checkpoints[i].label, "bsd_pe_init_plat_ret_check") == 0) {
+            pe_init_plat_return = 1;
+        }
+        if (strcmp(checkpoints[i].label, "bsd_init_return") == 0) {
+            bsd_init_returned = 1;
+            bsd_init_return_ts = t->records[0].timestamp_us;
+        }
+    }
+
+    /* Phase 5: extract bsd_init return classification */
+    if (ret_target != NULL && ret_target->records[0].valid) {
+        ret_snapshot = &ret_target->records[0].cpu;
+        ret_value_x0 = ret_snapshot->x[0];
+        ret_caller_lr = ret_snapshot->x[30]; /* LR at the ret instruction */
+        ret_instruction_pc = ret_snapshot->pc;
+
+        /* Classify the return value */
+        if (ret_value_x0 == 0) {
+            ret_classification = "SUCCESS (return 0)";
+        } else if (ret_value_x0 >= 0xFFFF000000000000ULL) {
+            ret_classification = "KERNEL POINTER (top bits set, likely kernel virtual address)";
+        } else if (ret_value_x0 <= 0x7FFFFFFF) {
+            ret_classification = "SMALL POSITIVE (likely error code or integer)";
+        } else if (ret_value_x0 <= 0xFFFFFFFFULL) {
+            ret_classification = "32-BIT VALUE (likely error code or pointer in lower 4GB)";
+        } else {
+            ret_classification = "LARGE VALUE (possibly kernel pointer or 64-bit error code)";
+        }
+    }
+
+    /* Root device / mount / init-program probes */
+    int root_device_reached = inferno_pc_probe_hit(
+        inferno_pc_probe_find("root_device_select")) ? 1 : 0;
+    int mount_prep_reached = inferno_pc_probe_hit(
+        inferno_pc_probe_find("mount_preparation")) ? 1 : 0;
+    int mountroot_reached = inferno_pc_probe_hit(
+        inferno_pc_probe_find("mountroot_entry")) ? 1 : 0;
+    int init_prog_reached = inferno_pc_probe_hit(
+        inferno_pc_probe_find("init_program_selection")) ? 1 : 0;
+
+    /* PE_init_platform return value: read from f5_return probe */
+    InfernoPcProbeTarget *f5_ret = inferno_pc_probe_find("f5_return");
+    uint64_t pe_init_plat_return_value = 0;
+    if (f5_ret != NULL && f5_ret->records[0].valid) {
+        pe_init_plat_return_value = f5_ret->records[0].cpu.x[0];
+    }
+
+    info_report("[INFERNO-BSD-INIT-PROGRESS] === bsd_init progress report ===");
+
+    /* Phase 5: enhanced return classification */
+    info_report("[INFERNO-BSD-INIT-PROGRESS] BsdInitEntryReached: %s",
+                bsd_init_entry_ts > 0 ? "true" : "false");
+    if (bsd_init_entry_ts > 0) {
+        info_report("[INFERNO-BSD-INIT-PROGRESS] BsdInitEntryTimestamp: %" PRIi64,
+                    bsd_init_entry_ts);
+    }
+
+    info_report("[INFERNO-BSD-INIT-PROGRESS] PeInitPlatformCalled: %s",
+                pe_init_plat_called ? "true" : "false");
+    info_report("[INFERNO-BSD-INIT-PROGRESS] PeInitPlatformReturnChecked: %s",
+                pe_init_plat_return ? "true" : "false");
+    info_report("[INFERNO-BSD-INIT-PROGRESS] PeInitPlatformReturnValue: 0x%016" PRIx64,
+                pe_init_plat_return_value);
+
+    info_report("[INFERNO-BSD-INIT-PROGRESS] CheckpointCountReached: %d",
+                checkpoints_reached);
+    info_report("[INFERNO-BSD-INIT-PROGRESS] LastCheckpoint: %s",
+                last_checkpoint ? last_checkpoint : "(none)");
+    info_report("[INFERNO-BSD-INIT-PROGRESS] LastCheckpointPc: %s",
+                last_checkpoint_pc ? last_checkpoint_pc : "(none)");
+
+    info_report("[INFERNO-BSD-INIT-PROGRESS] RootDeviceSelectionReached: %s",
+                root_device_reached ? "true" : "false");
+    info_report("[INFERNO-BSD-INIT-PROGRESS] MountPreparationReached: %s",
+                mount_prep_reached ? "true" : "false");
+    info_report("[INFERNO-BSD-INIT-PROGRESS] MountrootEntered: %s",
+                mountroot_reached ? "true" : "false");
+    info_report("[INFERNO-BSD-INIT-PROGRESS] InitProgramSelectionReached: %s",
+                init_prog_reached ? "true" : "false");
+    info_report("[INFERNO-BSD-INIT-PROGRESS] BsdInitReturned: %s",
+                bsd_init_returned ? "true" : "false");
+
+    /* Phase 5: detailed return classification */
+    if (ret_snapshot != NULL) {
+        info_report("[INFERNO-BSD-INIT-PROGRESS] BsdInitReturnInstructionPc: 0x%016" PRIx64,
+                    ret_instruction_pc);
+        info_report("[INFERNO-BSD-INIT-PROGRESS] BsdInitReturnValue: 0x%016" PRIx64
+                    " (signed: %" PRIi64 ")",
+                    ret_value_x0, (int64_t)ret_value_x0);
+        info_report("[INFERNO-BSD-INIT-PROGRESS] BsdInitReturnCaller: 0x%016" PRIx64,
+                    ret_caller_lr);
+        info_report("[INFERNO-BSD-INIT-PROGRESS] BsdInitReturnClassification: %s",
+                    ret_classification);
+        info_report("[INFERNO-BSD-INIT-PROGRESS] BsdInitReturnCpu: %d El: %d",
+                    ret_snapshot->cpu_index, ret_snapshot->el);
+    } else {
+        info_report("[INFERNO-BSD-INIT-PROGRESS] BsdInitReturnInstructionPc: not captured");
+        info_report("[INFERNO-BSD-INIT-PROGRESS] BsdInitReturnValue: not captured");
+        info_report("[INFERNO-BSD-INIT-PROGRESS] BsdInitReturnCaller: not captured");
+        info_report("[INFERNO-BSD-INIT-PROGRESS] BsdInitReturnClassification: not captured");
+    }
+
+    /* Phase 5: elapsed time classification */
+    if (bsd_init_returned && bsd_init_return_ts > 0) {
+        info_report("[INFERNO-BSD-INIT-PROGRESS] BsdInitReturnTimestamp: %" PRIi64,
+                    bsd_init_return_ts);
+
+        if (bsd_init_entry_ts > 0) {
+            int64_t elapsed_entry_to_return = bsd_init_return_ts - bsd_init_entry_ts;
+            info_report("[INFERNO-BSD-INIT-PROGRESS] ElapsedBsdInitEntryToReturn: %" PRIi64
+                        " us (%.3f ms)",
+                        elapsed_entry_to_return,
+                        (double)elapsed_entry_to_return / 1000.0);
+        }
+
+        int64_t elapsed_return_to_reset = reset_ts_us - bsd_init_return_ts;
+        info_report("[INFERNO-BSD-INIT-PROGRESS] ElapsedBsdInitReturnToSmcReset: %" PRIi64
+                    " us (%.3f ms)",
+                    elapsed_return_to_reset,
+                    (double)elapsed_return_to_reset / 1000.0);
+
+        /* Classify the gap between return and reset */
+        if (elapsed_return_to_reset < 1000) {
+            info_report("[INFERNO-BSD-INIT-PROGRESS] ReturnToResetClassification: "
+                        "NEAR-INSTANT (<1ms) -- reset immediately after bsd_init returned");
+        } else if (elapsed_return_to_reset < 100000) {
+            info_report("[INFERNO-BSD-INIT-PROGRESS] ReturnToResetClassification: "
+                        "CLOSE (<100ms) -- reset shortly after bsd_init returned");
+        } else if (elapsed_return_to_reset < 1000000) {
+            info_report("[INFERNO-BSD-INIT-PROGRESS] ReturnToResetClassification: "
+                        "MODERATE (<1s) -- some post-bsd_init activity before reset");
+        } else {
+            info_report("[INFERNO-BSD-INIT-PROGRESS] ReturnToResetClassification: "
+                        "DELAYED (>1s) -- significant post-bsd_init activity before reset");
+        }
+    } else if (last_checkpoint_ts > 0) {
+        info_report("[INFERNO-BSD-INIT-PROGRESS] BsdInitLastEventTimestamp: %" PRIi64,
+                    last_checkpoint_ts);
+        info_report("[INFERNO-BSD-INIT-PROGRESS] ElapsedBsdEventToSmcReset: %" PRIi64,
+                    reset_ts_us - last_checkpoint_ts);
+    }
+
+    info_report("[INFERNO-BSD-INIT-PROGRESS] === end bsd_init progress report ===");
+}
