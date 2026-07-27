@@ -26,11 +26,12 @@
 #include "hw/misc/apple-silicon/smc.h"
 
 /* Each kernel-control-flow-profile value (see t8030.h) registers a small,
- * disjoint target set: "launchd" registers 5 targets today (1 shared
- * mailbox_helper + 4 profile-specific: entry/path-reached/succeeded/
- * failed), "reset-attribution" registers 3 (1 mailbox_helper + 2), and
- * both grow as later phases resolve more callsites; "restored-update"
- * registers only the shared mailbox_helper until Phase 6 lands. With
+ * disjoint target set: "launchd" registers 8 targets today (1 shared
+ * mailbox_helper + 7 profile-specific: entry/path-reached/succeeded/
+ * failed plus the e6efe0-callsite/e6efe0-return smoke-boot pair),
+ * "reset-attribution" registers 3 (1 mailbox_helper + 2), and both grow
+ * as later phases resolve more callsites; "restored-update" registers
+ * only the shared mailbox_helper until Phase 6 lands. With
  * ramdisk-read-probe also enabled, 3 more are added. 48 is kept as
  * headroom for a profile's full target set once all its phases are
  * implemented. Exceeding the cap is a fatal error -- it previously cost a

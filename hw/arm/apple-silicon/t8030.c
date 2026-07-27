@@ -472,6 +472,30 @@ static void t8030_load_kernelcache(AppleT8030MachineState *t8030,
                                     "launchd_exec_failed", true, true,
                                     -1, 0);
             profile_requested++;
+            /*
+             * [SMOKE-BOOT, this cycle -- artifacts/launchd-runtime-hook-candidates.json]
+             * The two calls launchd_exec_fn makes internally are not
+             * hooked as separate profiles/functions (that would need a
+             * process-aware, nested hook scheme not built yet) -- instead
+             * these two exact-PC targets sit INSIDE launchd_exec_fn, right
+             * at the callsite into 0xfffffff007e6efe0 (the medium-high-
+             * confidence "process/task creation" candidate, see
+             * launchd-call-e6efe0.json) and at its immediate success
+             * successor. capture_context=true gets X0-X8 before the call
+             * (call not yet executed at that PC) and X0/W0 right after
+             * (before it can be overwritten). mem_probe is not used here:
+             * the call's stack-buffer output-pointer arguments (X1/X2 at
+             * the callsite) are SP-relative, and mem_probe_base_reg only
+             * supports X0-X30 (see inferno-pc-probe.h), not SP itself.
+             */
+            inferno_pc_probe_add_ex(0xfffffff007e6f8bcULL, g_virt_slide, 2,
+                                    "launchd_call_e6efe0_callsite", true,
+                                    false, -1, 0);
+            profile_requested++;
+            inferno_pc_probe_add_ex(0xfffffff007e6f8c4ULL, g_virt_slide, 2,
+                                    "launchd_call_e6efe0_return", true,
+                                    false, -1, 0);
+            profile_requested++;
             break;
         case INFERNO_CONTROL_FLOW_PROFILE_RESTORED_UPDATE:
             profile_name = "restored-update";
